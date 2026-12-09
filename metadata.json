@@ -1,0 +1,6 @@
+{
+  "name": "دانو",
+  "description": "اپلیکیشن آموزش زبان فارسی به دانمارکی با مسیر ۵ دنیا، ۲۲۵ مرحله تعاملی، تلفظ هوشمند و همراهی هیوگو",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

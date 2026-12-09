@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle crimson halo behind Hugo -->
+    <path
+        android:fillColor="#28E11D48"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+    <!-- Hugo the White Swan body & graceful neck -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,70 C36,58 44,54 53,54 C53,48 50,42 52,35 C54,28 62,25 68,28 C72,30 73,35 70,38 C68,40 65,39 63,41 C61,44 63,50 64,55 C71,56 76,61 76,68 C76,76 68,80 55,80 C43,80 36,77 36,70 Z" />
+    <!-- Swan wing feather accent -->
+    <path
+        android:fillColor="#FFE2E8F0"
+        android:pathData="M43,69 C45,62 56,60 66,64 C63,71 51,74 43,69 Z" />
+    <!-- Warm orange swan beak -->
+    <path
+        android:fillColor="#FFF97316"
+        android:pathData="M69,31 L78,34 L70,37 Z" />
+    <!-- Friendly dark eye -->
+    <path
+        android:fillColor="#FF0E1116"
+        android:pathData="M64.5,31.2 A2.1,2.1 0 1,1 64.49,31.2 Z" />
+    <!-- Eye highlight -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M65.2,30.6 A0.7,0.7 0 1,1 65.19,30.6 Z" />
+    <!-- Signature Danish Crimson Knitted Scarf -->
+    <path
+        android:fillColor="#FFE11D48"
+        android:pathData="M50,49 C55,47 62,47 66,49 L67,55 C62,57 54,57 49,55 Z" />
+    <!-- Scarf hanging tail -->
+    <path
+        android:fillColor="#FF9F1239"
+        android:pathData="M59,54 L65,54 L67,67 L60,67 Z" />
+    <!-- White Nordic cross pattern on scarf -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M52,51.5h12v1.6h-12z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M56.5,48.5h1.8v7.5h-1.8z" />
+</vector>
