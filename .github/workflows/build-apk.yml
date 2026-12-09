@@ -1,0 +1,73 @@
+name: Build and Sign Dano APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Generate Private Keystore & Sign APK
+        run: |
+          KEYSTORE_PATH="dano-release.jks"
+          KEY_ALIAS="dano_key"
+          KEY_PASS="DanoKeyPass2026!"
+          STORE_PASS="DanoStorePass2026!"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -dname "CN=Dano, OU=App, O=Dano, L=Tehran, S=Tehran, C=IR"
+
+          chmod +x ./gradlew || true
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/$KEYSTORE_PATH" \
+              -Pandroid.injected.signing.store.password="$STORE_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASS"
+          else
+            echo "Gradle wrapper not found in root; check project structure."
+            exit 1
+          fi
+
+          ALIGNED_APK="dano-signed-aligned.apk"
+          BUILD_TOOLS_DIR=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          RAW_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_APK" "dano-aligned.apk"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-pass "pass:$KEY_PASS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --out "$ALIGNED_APK" \
+            "dano-aligned.apk"
+
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$ALIGNED_APK"
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dano-Signed-APK
+          path: dano-signed-aligned.apk
+          
