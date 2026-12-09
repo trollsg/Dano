@@ -1,0 +1,149 @@
+name: Build Dano Signed APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Web Bundle
+        run: |
+          rm -rf www dist build
+          mkdir -p www
+
+          if [ -f "package.json" ] && grep -q '"build"' package.json; then
+            npm install --legacy-peer-deps || true
+            npm run build || true
+          fi
+
+          if [ -d "dist" ] && [ -f "dist/index.html" ]; then
+            cp -r dist/* www/ 2>/dev/null || true
+          elif [ -d "build" ] && [ -f "build/index.html" ]; then
+            cp -r build/* www/ 2>/dev/null || true
+          fi
+
+          if [ ! -f "www/index.html" ]; then
+            if [ -f "index.html" ]; then
+              cp -r . www/ 2>/dev/null || true
+            else
+              HTML_FILE=$(find . -maxdepth 3 -name "*.html" ! -path "./node_modules/*" ! -path "./.git/*" ! -path "./www/*" | head -n 1)
+              if [ -n "$HTML_FILE" ]; then
+                SRC_DIR=$(dirname "$HTML_FILE")
+                cp -r "$SRC_DIR"/* www/ 2>/dev/null || true
+                if [ ! -f "www/index.html" ] && [ -f "www/$(basename "$HTML_FILE")" ]; then
+                  cp "www/$(basename "$HTML_FILE")" "www/index.html"
+                fi
+              fi
+            fi
+          fi
+
+          rm -rf www/.git www/.github www/node_modules www/www www/android 2>/dev/null || true
+
+          if [ ! -f "www/index.html" ]; then
+            echo "No index.html found; creating fallback entry."
+            FIRST_HTML=$(find www -name "*.html" | head -n 1)
+            if [ -n "$FIRST_HTML" ]; then
+              cp "$FIRST_HTML" "www/index.html"
+            else
+              echo "<!doctype html><html><head><meta charset='utf-8'><title>Dano</title></head><body><h1>Dano</h1></body></html>" > www/index.html
+            fi
+          fi
+
+          ls -la www
+
+      - name: Install Android SDK Directly
+        run: |
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          cd "$SDK_ROOT/cmdline-tools"
+
+          curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip
+          rm cmdline-tools.zip
+          mv cmdline-tools latest
+
+          export ANDROID_HOME="$SDK_ROOT"
+          export ANDROID_SDK_ROOT="$SDK_ROOT"
+          export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$PATH"
+
+          yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses > /dev/null
+          sdkmanager --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> $GITHUB_ENV
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          echo "$SDK_ROOT/platform-tools" >> $GITHUB_PATH
+
+      - name: Build Android APK & Sign with Keystore
+        run: |
+          if [ ! -f "package.json" ]; then
+            npm init -y
+          fi
+          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+          npx cap init "Dano" "com.dano.app" --web-dir="www"
+          npx cap add android
+          npx cap sync android
+
+          KEYSTORE_PATH="$(pwd)/dano-release.jks"
+          KEY_ALIAS="dano_key"
+          KEY_PASS="DanoKeyPass2026!"
+          STORE_PASS="DanoStorePass2026!"
+
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -dname "CN=Dano, OU=App, O=Dano, L=Tehran, S=Tehran, C=IR"
+
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password="$STORE_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+
+          cd ..
+          BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/34.0.0"
+          RAW_APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+
+          "$BUILD_TOOLS_DIR/zipalign" -p -f 4 "$RAW_APK" "dano-aligned.apk"
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-pass "pass:$KEY_PASS" \
+            --ks-pass "pass:$STORE_PASS" \
+            --out "Dano-final-signed.apk" \
+            "dano-aligned.apk"
+
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose "Dano-final-signed.apk"
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dano-Signed-APK
+          path: Dano-final-signed.apk
