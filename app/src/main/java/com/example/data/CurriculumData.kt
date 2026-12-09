@@ -98,11 +98,6 @@ object CurriculumData {
                     14 -> "آمادگی پیش از آزمون" to "Klar til prøve"
                     else -> "آزمون جامع پایان فصل" to "Afsluttende kapitelprøve"
                 }
-                val xp = when (type) {
-                    LessonType.CHAPTER_FINAL_EXAM -> 50
-                    LessonType.PRONUNCIATION_CHEST, LessonType.DIALOGUE_CHEST -> 35
-                    else -> 20
-                }
                 add(
                     LessonNode(
                         id = lessonId,
@@ -111,8 +106,7 @@ object CurriculumData {
                         stepInChapter = step,
                         type = type,
                         titleFa = titleFa,
-                        titleDa = titleDa,
-                        xpReward = xp
+                        titleDa = titleDa
                     )
                 )
                 lessonId++
@@ -128,18 +122,22 @@ object CurriculumData {
     fun chaptersForWorld(worldId: Int): List<ChapterInfo> =
         chapters.filter { it.worldId == worldId }
 
+    fun allPassedLessonIds(progress: UserProgress): Set<Int> =
+        progress.completedLessonIds + progress.placedLessonIds
+
     fun highestUnlockedLessonId(progress: UserProgress): Int {
-        val maxCompleted = progress.completedLessonIds.maxOrNull() ?: 0
+        val maxCompleted = allPassedLessonIds(progress).maxOrNull() ?: 0
         return (maxCompleted + 1).coerceAtMost(allLessons.size)
     }
 
     fun isWorldUnlocked(worldId: Int, progress: UserProgress): Boolean {
         if (worldId == 1) return true
         val prevWorldLastLessonId = (worldId - 1) * 45
-        return progress.completedLessonIds.contains(prevWorldLastLessonId)
+        return allPassedLessonIds(progress).contains(prevWorldLastLessonId)
     }
 
     fun computeBadges(progress: UserProgress): List<BadgeInfo> {
+        val passed = allPassedLessonIds(progress)
         val completedCount = progress.completedLessonIds.size
         return listOf(
             BadgeInfo(
@@ -173,19 +171,19 @@ object CurriculumData {
                 id = "chapter_1_champ",
                 titleFa = "قهرمان الفبا",
                 titleDa = "Alfabetets helt",
-                descFa = "قبولی در آزمون جامع فصل اول",
-                descDa = "Bestå den afsluttende prøve i kapitel 1",
+                descFa = "عبور از فصل اول مسیر دانو",
+                descDa = "Gennemfør kapitel 1 på kortet",
                 emoji = "🏅",
-                isUnlocked = progress.completedLessonIds.contains(15)
+                isUnlocked = passed.contains(15)
             ),
             BadgeInfo(
                 id = "world_1_conqueror",
                 titleFa = "فاتح دنیای اول",
                 titleDa = "Erobrer af Verden 1",
-                descFa = "تکمیل تمام ۴۵ مرحله دنیای آغاز",
-                descDa = "Fuldfør alle 45 trin i Begyndelsens Verden",
+                descFa = "تکمیل یا عبور از دنیای آغاز",
+                descDa = "Fuldfør Begyndelsens Verden",
                 emoji = "🏰",
-                isUnlocked = progress.completedLessonIds.contains(45)
+                isUnlocked = passed.contains(45)
             ),
             BadgeInfo(
                 id = "word_collector",
@@ -197,13 +195,13 @@ object CurriculumData {
                 isUnlocked = progress.learnedWordIds.size >= 30
             ),
             BadgeInfo(
-                id = "xp_500",
-                titleFa = "ستاره ۵۰۰ امتیازی",
-                titleDa = "500-points stjerne",
-                descFa = "کسب مجموع ۵۰۰ امتیاز در یادگیری",
-                descDa = "Optjen samlet 500 point",
-                emoji = "⭐",
-                isUnlocked = progress.totalXp >= 500
+                id = "vocab_100",
+                titleFa = "استاد واژگان",
+                titleDa = "Ordmester",
+                descFa = "یادگیری دست‌کم ۱۰۰ واژه دانمارکی",
+                descDa = "Lær mindst 100 danske ord",
+                emoji = "📖",
+                isUnlocked = progress.learnedWordIds.size >= 100
             ),
             BadgeInfo(
                 id = "grand_master",
@@ -212,7 +210,7 @@ object CurriculumData {
                 descFa = "پایان تمام ۲۲۵ مرحله و ۵ دنیا",
                 descDa = "Fuldfør alle 225 trin og alle 5 verdener",
                 emoji = "👑",
-                isUnlocked = progress.completedLessonIds.contains(225)
+                isUnlocked = passed.contains(225)
             )
         )
     }

@@ -18,12 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Person
@@ -63,7 +61,6 @@ import com.example.ui.components.RubyShopDialog
 import com.example.ui.components.StreakHubDialog
 import com.example.ui.screens.ExerciseScreen
 import com.example.ui.screens.InteractiveStoryScreen
-import com.example.ui.screens.LeaguesQuestsScreen
 import com.example.ui.screens.LearningPathScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.PracticeScreen
@@ -106,6 +103,8 @@ private data class TabMeta(
 private fun DanoAppRoot(viewModel: DanoViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val speechState by viewModel.speechState.collectAsStateWithLifecycle()
+    val lexiconEntries by viewModel.lexiconEntries.collectAsStateWithLifecycle()
+    val lexiconLoaded by viewModel.lexiconLoaded.collectAsStateWithLifecycle()
     val language = uiState.settings.language
 
     DanoTheme(language = language) {
@@ -214,7 +213,6 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
                         listOf(
                             TabMeta(MainTab.HOME, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
                             TabMeta(MainTab.PRACTICE, Icons.Filled.Mic, Icons.Outlined.Mic, "nav_practice"),
-                            TabMeta(MainTab.LEAGUE, Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents, "nav_league"),
                             TabMeta(MainTab.PROFILE, Icons.Filled.Person, Icons.Outlined.Person, "nav_profile"),
                             TabMeta(MainTab.SETTINGS, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
                         )
@@ -238,6 +236,7 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
                                         onOpenRubyShop = { viewModel.openRubyShop() },
                                         onLessonClick = { viewModel.startLesson(it) },
                                         onStartLegendaryLesson = { viewModel.startLegendaryLesson(it) },
+                                        onStartGoalFocusPractice = { viewModel.startGoalFocusPractice() },
                                         onOpenTimedChallenge = { viewModel.openTimedChallenge(it) },
                                         onLockedLessonClick = { viewModel.audioService.playWrong() },
                                         onOpenGuidebook = { viewModel.openGuidebook(it) },
@@ -262,6 +261,8 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
                                         progress = uiState.progress,
                                         language = language,
                                         speechState = speechState,
+                                        lexiconEntries = lexiconEntries,
+                                        lexiconLoaded = lexiconLoaded,
                                         onSpeakWord = { text, isDanish, slow ->
                                             viewModel.audioService.speakWord(text, isDanish, slow)
                                         },
@@ -280,18 +281,12 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
                                         onOpenRoleplay = { viewModel.openRoleplay(it) }
                                     )
 
-                                    MainTab.LEAGUE -> LeaguesQuestsScreen(
-                                        progress = uiState.progress,
-                                        language = language,
-                                        onClaimDailyQuest = { viewModel.claimDailyQuest(it) },
-                                        onClaimMonthlyBadge = { viewModel.claimMonthlyBadge() },
-                                        onOpenRubyShop = { viewModel.openRubyShop() }
-                                    )
-
                                     MainTab.PROFILE -> ProfileScreen(
                                         progress = uiState.progress,
                                         language = language,
-                                        onUpdatePlan = { g, d -> viewModel.updateStudyPlan(g, d) },
+                                        onUpdatePlan = { g, lvl, d -> viewModel.updateStudyPlan(g, lvl, d) },
+                                        onClaimDailyQuest = { viewModel.claimDailyQuest(it) },
+                                        onClaimMonthlyBadge = { viewModel.claimMonthlyBadge() },
                                         onOpenStreakHub = { viewModel.openStreakHub() },
                                         onOpenRubyShop = { viewModel.openRubyShop() }
                                     )
@@ -303,12 +298,20 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
                                         onSetSoundEffects = { viewModel.setSoundEffectsEnabled(it) },
                                         onSetWordTts = { viewModel.setWordTtsEnabled(it) },
                                         onSetMicExercises = { viewModel.setMicExercisesEnabled(it) },
+                                        onUpdateLevel = { lvl ->
+                                            viewModel.updateStudyPlan(
+                                                uiState.progress.goal,
+                                                lvl,
+                                                DailyGoalOption.fromMinutes(uiState.progress.dailyMinutes)
+                                            )
+                                        },
                                         onUpdateDailyOption = { d ->
-                                            viewModel.updateStudyPlan(uiState.progress.goal, d)
+                                            viewModel.updateStudyPlan(uiState.progress.goal, uiState.progress.level, d)
                                         },
                                         onUpdateGoal = { g ->
                                             viewModel.updateStudyPlan(
                                                 g,
+                                                uiState.progress.level,
                                                 DailyGoalOption.fromMinutes(uiState.progress.dailyMinutes)
                                             )
                                         },
@@ -437,7 +440,6 @@ private fun DanoAppRoot(viewModel: DanoViewModel) {
 private fun tabLabel(tab: MainTab, lang: AppLanguage): String = when (tab) {
     MainTab.HOME -> DanoStrings.tabHome(lang)
     MainTab.PRACTICE -> DanoStrings.tabPractice(lang)
-    MainTab.LEAGUE -> DanoStrings.tabLeague(lang)
     MainTab.PROFILE -> DanoStrings.tabProfile(lang)
     MainTab.SETTINGS -> DanoStrings.tabSettings(lang)
 }

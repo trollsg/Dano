@@ -2,7 +2,6 @@ package com.example.data
 
 import com.example.model.HugoShopAccessory
 import com.example.model.InteractiveStory
-import com.example.model.LeagueCompetitor
 import com.example.model.RoleplayChoice
 import com.example.model.RoleplayScenario
 import com.example.model.RoleplayTurn
@@ -248,6 +247,7 @@ object StoriesRoleplayData {
             .lowercase()
         if (clean.isBlank()) return null
         combinedGlossary[clean]?.let { return it }
+        LexiconRepository.lookupPersianMeaning(clean)?.let { return it }
 
         // Handle Danish definite suffixes (-en, -et, -ne, -ene) & plural (-er, -e)
         val suffixes = listOf("ene", "erne", "en", "et", "er", "ne", "e", "s")
@@ -273,7 +273,7 @@ object StoriesRoleplayData {
             emoji = "☕",
             levelTagFa = "مقدماتی",
             levelTagDa = "Begynder",
-            xpReward = 45,
+            rubyReward = 15,
             steps = listOf(
                 StoryStep.Line("میا", "Mia", "👩‍🎨", "Godmorgen! Hvor er det dejligt vejr i dag!", "صبح بخیر! امروز چه هوای دلپذیری است!"),
                 StoryStep.Line("آرش", "Arash", "🧑", "Godmorgen, Mia! Ja, solen skinner over Nyhavn.", "صبح بخیر میا! بله، آفتاب روی نیهاون می‌تابد."),
@@ -305,7 +305,7 @@ object StoriesRoleplayData {
             emoji = "🚲",
             levelTagFa = "مقدماتی",
             levelTagDa = "Begynder",
-            xpReward = 50,
+            rubyReward = 15,
             steps = listOf(
                 StoryStep.Line("هیوگو", "Hugo", "🦢", "Undskyld! Jeg kan ikke finde min røde cykel!", "ببخشید! نمی‌توانم دوچرخه قرمزم را پیدا کنم!"),
                 StoryStep.Line("لوکاس", "Lukas", "👮", "Rolig, Hugo! Hvor stillede du den i morges?", "آرام باش هیوگو! امروز صبح کجا پارکش کردی؟"),
@@ -337,7 +337,7 @@ object StoriesRoleplayData {
             emoji = "🎓",
             levelTagFa = "متوسط",
             levelTagDa = "Mellemniveau",
-            xpReward = 55,
+            rubyReward = 20,
             steps = listOf(
                 StoryStep.Line("سارا", "Sara", "👩‍🎓", "Hej! Jeg hedder Sara. Er du også ny her?", "سلام! اسم من ساراست. تو هم اینجا تازه‌واردی؟"),
                 StoryStep.Line("فریجا", "Freja", "🧑‍🎓", "Hej Sara! Jeg hedder Freja. Ja, jeg studerer her fra i dag.", "سلام سارا! اسم من فریاست. بله، از امروز اینجا تحصیل می‌کنم."),
@@ -369,7 +369,7 @@ object StoriesRoleplayData {
             emoji = "🌌",
             levelTagFa = "پیشرفته",
             levelTagDa = "Avanceret",
-            xpReward = 65,
+            rubyReward = 25,
             steps = listOf(
                 StoryStep.Line("امیر", "Amir", "🧥", "Det er koldt i aften, men himlen er helt klar!", "امشب هوا سرد است، اما آسمان کاملاً صاف است!"),
                 StoryStep.Line("نورا", "Nora", "🧣", "Se op, Amir! Nordlyset danser over fjorden nu!", "بالا را ببین امیر! شفق قطبی الان بالای آبدره می‌رقصد!"),
@@ -405,7 +405,7 @@ object StoriesRoleplayData {
             partnerNameFa = "باریستا (امیل)",
             partnerNameDa = "Barista (Emil)",
             partnerEmoji = "☕",
-            xpReward = 50,
+            rubyReward = 15,
             turns = listOf(
                 RoleplayTurn(
                     partnerDanish = "Hej og velkommen! Hvad må jeg give dig i dag?",
@@ -493,7 +493,7 @@ object StoriesRoleplayData {
             partnerNameFa = "همسایه (سوفی)",
             partnerNameDa = "Nabo (Sofie)",
             partnerEmoji = "🏡",
-            xpReward = 50,
+            rubyReward = 15,
             turns = listOf(
                 RoleplayTurn(
                     partnerDanish = "Hej! Er du min nye nabo? Jeg hedder Sofie.",
@@ -548,7 +548,7 @@ object StoriesRoleplayData {
             partnerNameFa = "منشی کلینیک (مادس)",
             partnerNameDa = "Sekretær (Mads)",
             partnerEmoji = "🩺",
-            xpReward = 60,
+            rubyReward = 20,
             turns = listOf(
                 RoleplayTurn(
                     partnerDanish = "Goddag, lægeklinikken! Hvordan kan jeg hjælpe dig?",
@@ -603,7 +603,7 @@ object StoriesRoleplayData {
             partnerNameFa = "متصدی ایستگاه (آنا)",
             partnerNameDa = "Stationsmedarbejder (Anna)",
             partnerEmoji = "🚆",
-            xpReward = 55,
+            rubyReward = 20,
             turns = listOf(
                 RoleplayTurn(
                     partnerDanish = "Hej! Hvor skal du rejse hen i dag?",
@@ -650,31 +650,4 @@ object StoriesRoleplayData {
             )
         )
     )
-
-    // ==================== Smart Local Weekly League Competitors ====================
-    fun buildWeeklyLeagueStandings(
-        leagueTier: Int,
-        userWeeklyXp: Int
-    ): List<LeagueCompetitor> {
-        val baseOffset = leagueTier * 140
-        val bots = listOf(
-            LeagueCompetitor("کیان", "Kian", "🦊", baseOffset + 320),
-            LeagueCompetitor("میا", "Mia", "🦢", baseOffset + 265),
-            LeagueCompetitor("پریسا", "Parisa", "🌸", baseOffset + 210),
-            LeagueCompetitor("لوکاس", "Lukas", "🚲", baseOffset + 165),
-            LeagueCompetitor("نیما", "Nima", "🧭", baseOffset + 125),
-            LeagueCompetitor("سوفی", "Sofie", "☕", baseOffset + 90),
-            LeagueCompetitor("سهیل", "Soheil", "🎯", baseOffset + 60),
-            LeagueCompetitor("امیل", "Emil", "🌊", baseOffset + 35),
-            LeagueCompetitor("آوا", "Ava", "⭐", baseOffset + 15)
-        )
-        val user = LeagueCompetitor(
-            nameFa = "تو (شما)",
-            nameDa = "Dig",
-            avatarEmoji = "👑",
-            weeklyXp = userWeeklyXp,
-            isCurrentUser = true
-        )
-        return (bots + user).sortedByDescending { it.weeklyXp }
-    }
 }

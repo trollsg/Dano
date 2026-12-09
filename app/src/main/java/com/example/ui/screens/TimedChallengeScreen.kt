@@ -114,7 +114,6 @@ fun TimedChallengeScreen(
     }
 
     if (isFinished) {
-        val earnedXp = (totalMatches * 8).coerceIn(20, 120)
         val earnedRubies = if (totalMatches >= 8) 25 else 10
         Box(
             modifier = Modifier
@@ -147,45 +146,22 @@ fun TimedChallengeScreen(
                     color = DanoGold,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    TactileCard(accentColor = DanoGold, selected = true, modifier = Modifier.weight(1f)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "+${DanoStrings.formatNumber(earnedXp, language)}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = DanoGold,
-                                fontWeight = FontWeight.Black
-                            )
-                            Text(
-                                text = DanoStrings.earnedXpShortLabel(language),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DanoTextSecondary
-                            )
-                        }
-                    }
-                    TactileCard(accentColor = DanishRed, selected = true, modifier = Modifier.weight(1f)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "+${DanoStrings.formatNumber(earnedRubies, language)} 💎",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = DanishRed,
-                                fontWeight = FontWeight.Black
-                            )
-                            Text(
-                                text = DanoStrings.earnedRubiesShortLabel(language),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = DanoTextSecondary
-                            )
-                        }
+                TactileCard(accentColor = DanishRed, selected = true, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "+${DanoStrings.formatNumber(earnedRubies, language)} 💎",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = DanishRed,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            text = DanoStrings.earnedRubiesShortLabel(language),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DanoTextSecondary
+                        )
                     }
                 }
                 TactileButton(

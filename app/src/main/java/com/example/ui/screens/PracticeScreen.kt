@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.data.CurriculumData
+import com.example.data.LexiconEntry
+import com.example.data.LexiconRepository
 import com.example.data.StoriesRoleplayData
 import com.example.i18n.DanoStrings
 import com.example.model.AppLanguage
@@ -94,6 +96,8 @@ fun PracticeScreen(
     progress: UserProgress,
     language: AppLanguage,
     speechState: SpeechUiState,
+    lexiconEntries: List<LexiconEntry>,
+    lexiconLoaded: Boolean,
     onSpeakWord: (String, Boolean, Boolean) -> Unit,
     onStartListening: (String) -> Unit,
     onStopListening: () -> Unit,
@@ -191,6 +195,8 @@ fun PracticeScreen(
                 )
                 1 -> PersonalDictionaryView(
                     progress = progress,
+                    lexiconEntries = lexiconEntries,
+                    lexiconLoaded = lexiconLoaded,
                     language = language,
                     onSpeakDanish = { onSpeakWord(it, true, false) },
                     onSpeakPersian = { onSpeakWord(it, false, false) },
@@ -471,7 +477,7 @@ private fun StoriesListView(
                         )
                     }
                     Text(
-                        text = "+${DanoStrings.formatNumber(story.xpReward, language)}",
+                        text = "+${DanoStrings.formatNumber(story.rubyReward, language)} 💎",
                         style = MaterialTheme.typography.labelLarge,
                         color = DanoGold,
                         fontWeight = FontWeight.Black
@@ -555,7 +561,7 @@ private fun RoleplaysListView(
                         )
                     }
                     Text(
-                        text = "+${DanoStrings.formatNumber(rp.xpReward, language)}",
+                        text = "+${DanoStrings.formatNumber(rp.rubyReward, language)} 💎",
                         style = MaterialTheme.typography.labelLarge,
                         color = DanoGold,
                         fontWeight = FontWeight.Black
@@ -575,7 +581,9 @@ private fun MistakeBankView(
     onStartReview: () -> Unit
 ) {
     val mistakeItems = remember(progress.mistakeWordIds) {
-        progress.mistakeWordIds.mapNotNull { CurriculumData.vocabById[it] }
+        progress.mistakeWordIds.mapNotNull { id ->
+            CurriculumData.vocabById[id] ?: LexiconRepository.findById(id)?.toVocabItem()
+        }
     }
 
     if (mistakeItems.isEmpty()) {
@@ -636,18 +644,32 @@ private fun MistakeBankView(
 @Composable
 private fun PersonalDictionaryView(
     progress: UserProgress,
+    lexiconEntries: List<LexiconEntry>,
+    lexiconLoaded: Boolean,
     language: AppLanguage,
     onSpeakDanish: (String) -> Unit,
     onSpeakPersian: (String) -> Unit,
     onStartQuickMatch: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val learnedItems = remember(progress.learnedWordIds) {
-        val explicit = progress.learnedWordIds.mapNotNull { CurriculumData.vocabById[it] }
-        if (explicit.isNotEmpty()) explicit else CurriculumData.chapters.first().vocabulary.take(6)
+    var showAllLexicon by remember { mutableStateOf(true) }
+    var selectedCategory by remember { mutableStateOf("all") }
+
+    val learnedItems = remember(progress.learnedWordIds, lexiconLoaded) {
+        val explicit = progress.learnedWordIds.mapNotNull { id ->
+            CurriculumData.vocabById[id] ?: LexiconRepository.findById(id)?.toVocabItem()
+        }
+        if (explicit.isNotEmpty()) explicit else CurriculumData.chapters.first().vocabulary.take(8)
     }
-    val filtered = remember(learnedItems, query) {
-        if (query.isBlank()) learnedItems
+
+    val allSearchResults = remember(query, selectedCategory, lexiconEntries.size, showAllLexicon) {
+        if (!showAllLexicon) emptyList()
+        else LexiconRepository.search(query = query, category = selectedCategory, maxLevel = 5, limit = 250)
+    }
+
+    val filteredLearned = remember(learnedItems, query, showAllLexicon) {
+        if (showAllLexicon) emptyList()
+        else if (query.isBlank()) learnedItems
         else learnedItems.filter {
             it.danish.contains(query, ignoreCase = true) ||
                 it.persian.contains(query, ignoreCase = true) ||
@@ -655,8 +677,10 @@ private fun PersonalDictionaryView(
         }
     }
 
+    val totalLexiconCount = lexiconEntries.size.coerceAtLeast(CurriculumData.allVocabulary.size)
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Quick Matching Practice CTA directly inside My Dictionary!
+        // Quick Matching Practice CTA directly inside Dictionary!
         TactileButton(
             text = "⚡ ${DanoStrings.quickMatchDictionaryBtn(language)}",
             containerColor = DanoGold,
@@ -665,9 +689,56 @@ private fun PersonalDictionaryView(
             onClick = onStartQuickMatch,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp)
+                .padding(bottom = 10.dp)
                 .testTag("dictionary_quick_match_btn")
         )
+
+        // Mode Toggle: Full 20,000+ Lexicon vs My Learned Words
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (showAllLexicon) DanishRed else DanoSurface)
+                    .border(1.2.dp, if (showAllLexicon) DanishRed else DanoBorder, RoundedCornerShape(14.dp))
+                    .clickable { showAllLexicon = true }
+                    .padding(vertical = 10.dp, horizontal = 8.dp)
+                    .testTag("dict_mode_all"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = DanoStrings.dictionaryAllWordsTab(totalLexiconCount, language),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (showAllLexicon) DanoWhite else DanoTextSecondary,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (!showAllLexicon) DanishRed else DanoSurface)
+                    .border(1.2.dp, if (!showAllLexicon) DanishRed else DanoBorder, RoundedCornerShape(14.dp))
+                    .clickable { showAllLexicon = false }
+                    .padding(vertical = 10.dp, horizontal = 8.dp)
+                    .testTag("dict_mode_learned"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = DanoStrings.dictionaryMyWordsTab(learnedItems.size, language),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (!showAllLexicon) DanoWhite else DanoTextSecondary,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+            }
+        }
 
         OutlinedTextField(
             value = query,
@@ -694,20 +765,170 @@ private fun PersonalDictionaryView(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 12.dp)
+                .padding(bottom = 10.dp)
                 .testTag("dictionary_search_input")
         )
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        if (showAllLexicon) {
+            // Category filter chips across the 20,000+ lexicon
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                LexiconRepository.categories.forEach { cat ->
+                    val selected = selectedCategory == cat.id
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) DanishRedSoft else DanoSurface)
+                            .border(1.dp, if (selected) DanishRed else DanoBorder, RoundedCornerShape(12.dp))
+                            .clickable { selectedCategory = cat.id }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("dict_cat_${cat.id}"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = cat.emoji, style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = DanoStrings.pick(language, cat.titleFa, cat.titleDa),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) DanoWhite else DanoTextSecondary,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = DanoStrings.dictionaryResultsBanner(allSearchResults.size, totalLexiconCount, language),
+                style = MaterialTheme.typography.labelSmall,
+                color = DanoGold,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(allSearchResults, key = { it.id }) { entry ->
+                    LexiconWordCard(
+                        entry = entry,
+                        language = language,
+                        onSpeakDanish = onSpeakDanish,
+                        onSpeakPersian = onSpeakPersian
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(filteredLearned, key = { it.id }) { item ->
+                    DictionaryWordCard(
+                        item = item,
+                        onSpeakDanish = onSpeakDanish,
+                        onSpeakPersian = onSpeakPersian
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LexiconWordCard(
+    entry: LexiconEntry,
+    language: AppLanguage,
+    onSpeakDanish: (String) -> Unit,
+    onSpeakPersian: (String) -> Unit
+) {
+    TactileCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(filtered, key = { it.id }) { item ->
-                DictionaryWordCard(
-                    item = item,
-                    onSpeakDanish = onSpeakDanish,
-                    onSpeakPersian = onSpeakPersian
+            Text(text = entry.emoji, style = MaterialTheme.typography.headlineSmall)
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSpeakDanish(entry.danish) }
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = entry.danish,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = DanoWhite,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.VolumeUp,
+                        contentDescription = null,
+                        tint = DanishRed,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(DanoBg)
+                            .border(1.dp, DanoBorder, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = DanoStrings.pick(language, entry.posFa, entry.posDa),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DanoTextSecondary
+                        )
+                    }
+                    Text(
+                        text = entry.phoneticFa,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DanoGold
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DanishRedSoft.copy(alpha = 0.65f))
+                    .clickable { onSpeakPersian(entry.persian) }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = entry.persian,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DanoGreen,
+                    fontWeight = FontWeight.Bold
+                )
+                Icon(
+                    imageVector = Icons.Filled.VolumeUp,
+                    contentDescription = null,
+                    tint = DanoGreen,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }

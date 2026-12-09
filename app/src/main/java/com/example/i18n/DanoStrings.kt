@@ -35,10 +35,9 @@ object DanoStrings {
         "Lær dansk nemt og sjovt med Hugo"
     )
 
-    // Bottom Navigation (5 concise tabs — zero wrapping)
+    // Bottom Navigation (4 clean tabs — no leaderboard!)
     fun tabHome(lang: AppLanguage) = pick(lang, "خانه", "Hjem")
     fun tabPractice(lang: AppLanguage) = pick(lang, "تمرین", "Øv")
-    fun tabLeague(lang: AppLanguage) = pick(lang, "رقابت", "Liga")
     fun tabProfile(lang: AppLanguage) = pick(lang, "پروفایل", "Profil")
     fun tabSettings(lang: AppLanguage) = pick(lang, "تنظیمات", "Indstil.")
 
@@ -85,9 +84,27 @@ object DanoStrings {
     }
 
     fun levelDesc(level: CurrentLevel, lang: AppLanguage): String = when (level) {
-        CurrentLevel.ZERO -> pick(lang, "از الفبا، حروف Æ و Ø و Å و سلام کردن آغاز می‌کنیم", "Vi begynder med alfabetet, Æ, Ø, Å og hilsner")
-        CurrentLevel.SOME_WORDS -> pick(lang, "واژگان پایه را مرور و سریع وارد جمله‌سازی می‌شویم", "Vi genopfrisker grundord og bygger hurtigt sætninger")
-        CurrentLevel.BASIC_CONVERSATION -> pick(lang, "روی گرامر کاربردی، تلفظ دقیق و مکالمه روان تمرکز می‌کنیم", "Vi fokuserer på udtale, grammatik og flydende samtale")
+        CurrentLevel.ZERO -> pick(
+            lang,
+            "شروع از دنیای ۱، فصل ۱ با کلمات تک‌کلمه‌ای و قدم‌به‌قدم",
+            "Starter i Verden 1, Kapitel 1 med enkle enkeltord trin for trin"
+        )
+        CurrentLevel.SOME_WORDS -> pick(
+            lang,
+            "رد شدن از سلام‌های پایه و شروع مستقیم از فصل ۲ (معرفی و عبارات)",
+            "Springer grundhilsner over og starter direkte i Kapitel 2"
+        )
+        CurrentLevel.BASIC_CONVERSATION -> pick(
+            lang,
+            "باز شدن خودکار دنیای ۱ و شروع مستقیم از دنیای ۲ (مکالمه روزمره)",
+            "Åbner Verden 1 automatisk og starter direkte i Verden 2 (hverdagssamtale)"
+        )
+    }
+
+    fun levelPlacementSummary(level: CurrentLevel, lang: AppLanguage): String = when (level) {
+        CurrentLevel.ZERO -> pick(lang, "دنیای ۱ · فصل ۱ (مبتدی)", "Verden 1 · Kapitel 1 (Begynder)")
+        CurrentLevel.SOME_WORDS -> pick(lang, "دنیای ۱ · فصل ۲ (آشنا)", "Verden 1 · Kapitel 2 (Let øvet)")
+        CurrentLevel.BASIC_CONVERSATION -> pick(lang, "دنیای ۲ · فصل ۴ (مکالمه)", "Verden 2 · Kapitel 4 (Samtale)")
     }
 
     fun dailyOptionTitle(option: DailyGoalOption, lang: AppLanguage): String {
@@ -101,24 +118,31 @@ object DanoStrings {
     }
 
     fun dailyOptionSubtitle(option: DailyGoalOption, lang: AppLanguage): String {
-        val xp = formatNumber(option.xpTarget, lang)
-        return pick(lang, "هدف روزانه $xp امتیاز", "Dagligt mål: $xp point")
+        val lessons = formatNumber(option.suggestedLessons, lang)
+        val exCount = formatNumber(option.exercisesPerLesson, lang)
+        return pick(
+            lang,
+            "$lessons مرحله در روز · $exCount تمرین در هر مرحله",
+            "$lessons trin om dagen · $exCount øvelser pr. trin"
+        )
     }
 
     fun buildingPlanText(lang: AppLanguage) = pick(
         lang,
-        "هیوگو داره برنامه اختصاصی تو رو می‌چینه...",
-        "Hugo sammensætter din personlige plan..."
+        "هیوگو داره مسیر واقعی تو رو شخصی‌سازی می‌کنه...",
+        "Hugo tilpasser din personlige læringssti..."
     )
     fun planReadyTitle(lang: AppLanguage) = pick(
         lang,
-        "برنامه اختصاصی تو آماده شد!",
-        "Din personlige plan er klar!"
+        "مسیر اختصاصی تو آماده شد!",
+        "Din personlige sti er klar!"
     )
-    fun planDailyTarget(lang: AppLanguage) = pick(lang, "هدف امتیاز روزانه", "Dagligt pointmål")
-    fun planLessonsPerDay(lang: AppLanguage) = pick(lang, "مراحل پیشنهادی روزانه", "Anbefalede lektioner pr. dag")
+    fun planStartPointLabel(lang: AppLanguage) = pick(lang, "نقطه شروع واقعی تو", "Dit startpunkt")
+    fun planLessonsPerDay(lang: AppLanguage) = pick(lang, "هدف روزانه", "Dagligt mål")
+    fun planExercisesPerLesson(lang: AppLanguage) = pick(lang, "تعداد تمرین هر مرحله", "Øvelser pr. trin")
+    fun planGoalPackLabel(lang: AppLanguage) = pick(lang, "بسته واژگان اختصاصی", "Personlig ordpakke")
     fun planWorldEstimate(lang: AppLanguage) = pick(lang, "تخمین تسلط بر هر دنیا", "Estimeret tid pr. verden")
-    fun planTotalEstimate(lang: AppLanguage) = pick(lang, "تخمین پایان کل ۵ دنیا", "Samlet tid for alle 5 verdener")
+    fun planTotalEstimate(lang: AppLanguage) = pick(lang, "تخمین پایان مسیر باقی‌مانده", "Estimeret samlet tid")
     fun daysUnit(days: Int, lang: AppLanguage) = pick(
         lang,
         "${formatNumber(days, lang)} روز",
@@ -127,12 +151,12 @@ object DanoStrings {
     fun lessonsUnit(count: Int, lang: AppLanguage) = pick(
         lang,
         "${formatNumber(count, lang)} مرحله",
-        "${formatNumber(count, lang)} lektioner"
+        "${formatNumber(count, lang)} trin"
     )
-    fun pointsUnit(xp: Int, lang: AppLanguage) = pick(
+    fun exercisesUnit(count: Int, lang: AppLanguage) = pick(
         lang,
-        "${formatNumber(xp, lang)} امتیاز",
-        "${formatNumber(xp, lang)} point"
+        "${formatNumber(count, lang)} تمرین",
+        "${formatNumber(count, lang)} øvelser"
     )
     fun rubiesUnit(count: Int, lang: AppLanguage) = pick(
         lang,
@@ -140,7 +164,7 @@ object DanoStrings {
         "${formatNumber(count, lang)} rubiner"
     )
 
-    // Home / Map & Top Bar
+    // Home / Map & Top Bar (Zero XP, Zero Leaderboard!)
     fun selectWorld(lang: AppLanguage) = pick(lang, "انتخاب دنیا", "Vælg verden")
     fun worldLabel(id: Int, lang: AppLanguage) = pick(
         lang,
@@ -157,41 +181,46 @@ object DanoStrings {
         "مرحله ${formatNumber(step, lang)}",
         "Trin ${formatNumber(step, lang)}"
     )
-    fun danoScoreLabel(lang: AppLanguage) = pick(lang, "تسلط دانو", "Dano-niveau")
-    fun xpBoostActiveShort(minutesLeft: Int, lang: AppLanguage) = pick(
+    fun personalFocusTitle(goal: LearningGoal, lang: AppLanguage) = pick(
         lang,
-        "۲ برابر (${formatNumber(minutesLeft, lang)} د)",
-        "2x (${formatNumber(minutesLeft, lang)} m)"
+        "تمرین ویژه هدف تو: ${goalLabel(goal, lang)}",
+        "Dit fokusmål: ${goalLabel(goal, lang)}"
     )
-    fun xpBoostBanner(lang: AppLanguage) = pick(
-        lang,
-        "تقویت ۲ برابری امتیاز فعال است!",
-        "2x dobbeltpoint er aktiv!"
-    )
+    fun personalFocusButton(lang: AppLanguage) = pick(lang, "شروع تمرین ویژه هدف", "Start målrettet øvelse")
+    fun levelBadgeShort(level: CurrentLevel, lang: AppLanguage): String = when (level) {
+        CurrentLevel.ZERO -> pick(lang, "مبتدی", "Begynder")
+        CurrentLevel.SOME_WORDS -> pick(lang, "آشنا", "Let øvet")
+        CurrentLevel.BASIC_CONVERSATION -> pick(lang, "مکالمه", "Samtale")
+    }
+    fun placedByLevelTag(lang: AppLanguage) = pick(lang, "ردشده با تعیین سطح", "Placeret via niveau")
     fun guidebookButton(lang: AppLanguage) = pick(lang, "راهنما", "Vejledning")
     fun guidebookTitle(lang: AppLanguage) = pick(lang, "نکات گرامری و کاربردی", "Grammatik og tips")
     fun closeLabel(lang: AppLanguage) = pick(lang, "بستن", "Luk")
     fun startStepLabel(lang: AppLanguage) = pick(lang, "شروع!", "Start!")
     fun reviewStepLabel(lang: AppLanguage) = pick(lang, "مرور دوباره", "Øv igen")
     fun legendaryTitle(lang: AppLanguage) = pick(lang, "سطح افسانه‌ای", "Legendarisk niveau")
-    fun legendaryButton(lang: AppLanguage) = pick(lang, "چالش افسانه‌ای (۲ برابر)", "Legendarisk (2x)")
+    fun legendaryButton(lang: AppLanguage) = pick(lang, "چالش افسانه‌ای", "Legendarisk udfordring")
     fun legendaryCompletedBadge(lang: AppLanguage) = pick(lang, "افسانه‌ای شده", "Legendarisk fuldført")
     fun legendaryModeBadge(lang: AppLanguage) = pick(lang, "چالش افسانه‌ای", "Legendarisk udfordring")
     fun finalExamBadge(lang: AppLanguage) = pick(lang, "آزمون جامع پایان فصل", "Afsluttende kapitelprøve")
-    fun treasureChestBadge(lang: AppLanguage) = pick(lang, "صندوقچه امتیاز ویژه", "Skattekiste med bonuspoint")
+    fun goalFocusSessionBadge(goal: LearningGoal, lang: AppLanguage) = pick(
+        lang,
+        "تمرین اختصاصی · ${goalLabel(goal, lang)}",
+        "Målrettet · ${goalLabel(goal, lang)}"
+    )
     fun timedChallengeMapLabel(lang: AppLanguage) = pick(lang, "چالش سرعتی", "Hurtigudfordring")
     fun worldUnlockedTitle(lang: AppLanguage) = pick(lang, "دروازه دنیای جدید باز شد!", "Porten til en ny verden er åben!")
     fun worldUnlockedAction(lang: AppLanguage) = pick(lang, "ورود به دنیای جدید", "Træd ind i den nye verden")
     fun heartsRefillTitle(lang: AppLanguage) = pick(lang, "قلب‌های تو تمام شده!", "Du har ingen hjerter tilbage!")
     fun heartsRefillDesc(lang: AppLanguage) = pick(
         lang,
-        "با یک تمرین مرور کوتاه یا خرید از فروشگاه یاقوت، دوباره ۵ قلبت را پر کن.",
+        "با یک تمرین مرور کوتاه یا از فروشگاه یاقوت، دوباره ۵ قلبت را پر کن.",
         "Fyld dine 5 hjerter op gratis med en hurtig øvelse eller i rubinbutikken."
     )
     fun startQuickRefill(lang: AppLanguage) = pick(lang, "مرور سریع (+۵ قلب)", "Hurtig øvelse (+5 hjerter)")
     fun refillHeartsHeader(lang: AppLanguage) = pick(lang, "تمرین پر کردن قلب‌ها", "Fyld hjerter op")
 
-    // Exercise prompts & actions (Clean Duolingo minimalism — no filler hint text!)
+    // Exercise prompts & actions
     fun newWordLabel(lang: AppLanguage) = pick(lang, "واژه جدید", "Nyt ord")
     fun persianPronunciation(lang: AppLanguage) = pick(lang, "تلفظ تقریبی:", "Omtrentlig udtale:")
     fun persianMeaningLabel(lang: AppLanguage) = pick(lang, "معنی فارسی:", "Persisk betydning:")
@@ -243,8 +272,8 @@ object DanoStrings {
         "${formatNumber(count, lang)} i træk! 🔥"
     )
     fun accuracyLabel(lang: AppLanguage) = pick(lang, "دقت", "Nøjagtighed")
-    fun earnedXpShortLabel(lang: AppLanguage) = pick(lang, "امتیاز", "Point")
     fun earnedRubiesShortLabel(lang: AppLanguage) = pick(lang, "یاقوت", "Rubiner")
+    fun wordsLearnedShortLabel(lang: AppLanguage) = pick(lang, "واژگان", "Ord")
     fun dailyStreakShortLabel(lang: AppLanguage) = pick(lang, "استریک", "Stime")
     fun wrongBannerTitle(lang: AppLanguage) = pick(lang, "دقیق نبود!", "Ikke helt rigtigt!")
     fun correctAnswerWas(ans: String, lang: AppLanguage) = pick(
@@ -255,20 +284,10 @@ object DanoStrings {
     fun lessonCompleteTitle(lang: AppLanguage) = pick(lang, "مرحله کامل شد!", "Trin gennemført!")
     fun legendaryCompleteTitle(lang: AppLanguage) = pick(lang, "سطح افسانه‌ای فتح شد!", "Legendarisk gennemført!")
     fun examPassedTitle(lang: AppLanguage) = pick(lang, "آزمون جامع فصل قبول شدی!", "Kapitelprøven bestået!")
-    fun earnedPointsLabel(xp: Int, lang: AppLanguage) = pick(
+    fun chestRubiesBonusLabel(rubies: Int, lang: AppLanguage) = pick(
         lang,
-        "+${formatNumber(xp, lang)} امتیاز",
-        "+${formatNumber(xp, lang)} point"
-    )
-    fun chestBonusLabel(xp: Int, lang: AppLanguage) = pick(
-        lang,
-        "جایزه صندوقچه: +${formatNumber(xp, lang)} امتیاز",
-        "Skattekistebonus: +${formatNumber(xp, lang)} point"
-    )
-    fun xpBoostGrantedLabel(lang: AppLanguage) = pick(
-        lang,
-        "هدیه ویژه: ۱۵ دقیقه امتیاز ۲ برابری فعال شد!",
-        "Bonus: 15 minutters 2x point aktiveret!"
+        "جایزه صندوقچه: +${formatNumber(rubies, lang)} یاقوت 💎",
+        "Skattekistebonus: +${formatNumber(rubies, lang)} rubiner 💎"
     )
     fun streakCelebrationTitle(days: Int, lang: AppLanguage) = pick(
         lang,
@@ -333,9 +352,9 @@ object DanoStrings {
     fun shopHeartRefillDesc(lang: AppLanguage) = pick(lang, "بازگرداندن فوری هر ۵ قلب", "Gendan straks alle 5 hjerter")
     fun shopTimeBoosterTitle(lang: AppLanguage) = pick(lang, "زمان اضافه (+۱۵ ثانیه)", "Ekstra tid (+15 sek.)")
     fun shopTimeBoosterDesc(lang: AppLanguage) = pick(lang, "۱۵ ثانیه زمان بیشتر در چالش‌های سرعتی", "15 sekunder ekstra i hurtigudfordringer")
-    fun notEnoughRubies(lang: AppLanguage) = pick(lang, "یاقوت کافی نداری", "Ikke nok rubiner")
+    fun notEnoughRubies(lang: AppLanguage) = pick(lang, "یاقوت کافی نیست", "Ikke nok rubiner")
 
-    // Practice Hub (5 sections)
+    // Practice Hub (5 sections + 20,000+ Full Dictionary)
     fun practiceTitle(lang: AppLanguage) = pick(lang, "مرکز تمرین", "Øvelsescenter")
     fun practiceMistakesTab(lang: AppLanguage) = pick(lang, "اشتباهات", "Fejl")
     fun practiceDictionaryTab(lang: AppLanguage) = pick(lang, "واژه‌نامه", "Ordbog")
@@ -343,6 +362,21 @@ object DanoStrings {
     fun practiceStoriesTab(lang: AppLanguage) = pick(lang, "داستان‌ها", "Historier")
     fun practiceRoleplayTab(lang: AppLanguage) = pick(lang, "مکالمه", "Rollespil")
     fun quickMatchDictionaryBtn(lang: AppLanguage) = pick(lang, "تمرین تطبیق سریع واژگان", "Hurtig parringsøvelse")
+    fun dictionaryAllWordsTab(count: Int, lang: AppLanguage) = pick(
+        lang,
+        "همه واژگان (${formatNumber(count, lang)})",
+        "Alle ord (${formatNumber(count, lang)})"
+    )
+    fun dictionaryMyWordsTab(count: Int, lang: AppLanguage) = pick(
+        lang,
+        "یادگرفته‌شده (${formatNumber(count, lang)})",
+        "Lærte ord (${formatNumber(count, lang)})"
+    )
+    fun dictionaryResultsBanner(shown: Int, total: Int, lang: AppLanguage) = pick(
+        lang,
+        "نمایش ${formatNumber(shown, lang)} واژه از گنجینه ${formatNumber(total, lang)} کلمه‌ای دانو",
+        "Viser ${formatNumber(shown, lang)} af ${formatNumber(total, lang)} danske ord"
+    )
     fun dedicatedListeningTitle(lang: AppLanguage) = pick(lang, "تمرین ویژه شنیداری", "Ren lytteøvelse")
     fun dedicatedListeningDesc(lang: AppLanguage) = pick(
         lang,
@@ -355,7 +389,6 @@ object DanoStrings {
     fun roleplayCompletedBadge(lang: AppLanguage) = pick(lang, "کامل شده", "Fuldført")
     fun storyNextLine(lang: AppLanguage) = pick(lang, "خط بعدی", "Næste linje")
     fun storyFinishBtn(lang: AppLanguage) = pick(lang, "پایان داستان", "Afslut historie")
-    fun roleplayChooseReply(lang: AppLanguage) = pick(lang, "پاسخ مناسب را انتخاب کن:", "Vælg det bedste svar:")
     fun roleplayFinishBtn(lang: AppLanguage) = pick(lang, "پایان مکالمه", "Afslut samtale")
 
     fun noMistakesTitle(lang: AppLanguage) = pick(lang, "هیچ اشتباه ثبت‌شده‌ای نداری!", "Ingen gemte fejl!")
@@ -365,13 +398,7 @@ object DanoStrings {
         "Ord du svarer forkert på, gemmes automatisk her."
     )
     fun startMistakeReview(lang: AppLanguage) = pick(lang, "شروع مرور اشتباهات", "Start fejlgennemgang")
-    fun noLearnedWordsTitle(lang: AppLanguage) = pick(lang, "واژه‌نامه تو خالی است", "Din ordbog er tom")
-    fun noLearnedWordsDesc(lang: AppLanguage) = pick(
-        lang,
-        "با تکمیل مراحل نقشه، تمام واژگان یادگرفته‌شده اینجا ثبت می‌شوند.",
-        "Når du fuldfører trin på kortet, gemmes dine lærte ord her."
-    )
-    fun searchWordsHint(lang: AppLanguage) = pick(lang, "جستجو در کلمات...", "Søg i ord...")
+    fun searchWordsHint(lang: AppLanguage) = pick(lang, "جستجو به فارسی یا دانمارکی در ۲۰٬۰۰۰+ واژه...", "Søg på dansk eller persisk i 20.000+ ord...")
     fun nextPhrase(lang: AppLanguage) = pick(lang, "بعدی", "Næste")
     fun prevPhrase(lang: AppLanguage) = pick(lang, "قبلی", "Forrige")
 
@@ -395,20 +422,7 @@ object DanoStrings {
     fun timedFinishTitle(lang: AppLanguage) = pick(lang, "زمان تمام شد!", "Tiden er gået!")
     fun timedVictoryTitle(lang: AppLanguage) = pick(lang, "رکورد سرعتی عالی!", "Fantastisk fartrekord!")
 
-    // Weekly Leagues & Daily/Monthly Quests
-    fun leagueScreenTitle(lang: AppLanguage) = pick(lang, "لیگ هفتگی و ماموریت‌ها", "Ugeliga og missioner")
-    fun leagueTabLabel(lang: AppLanguage) = pick(lang, "لیگ هفتگی", "Ugeliga")
-    fun questsTabLabel(lang: AppLanguage) = pick(lang, "ماموریت‌ها", "Missioner")
-    fun leagueTierName(tier: Int, lang: AppLanguage): String = when (tier.coerceIn(0, 4)) {
-        0 -> pick(lang, "لیگ برنز", "Bronzeliga")
-        1 -> pick(lang, "لیگ نقره", "Sølvliga")
-        2 -> pick(lang, "لیگ طلا", "Guldliga")
-        3 -> pick(lang, "لیگ یاقوت", "Rubinliga")
-        else -> pick(lang, "لیگ الماس", "Diamantliga")
-    }
-    fun promotionZoneLabel(lang: AppLanguage) = pick(lang, "منطقه صعود به لیگ بالاتر ▲", "Oprykningszone ▲")
-    fun demotionZoneLabel(lang: AppLanguage) = pick(lang, "منطقه خطر سقوط ▼", "Nedrykningszone ▼")
-    fun youLabel(lang: AppLanguage) = pick(lang, "تو (شما)", "Dig")
+    // Daily & Monthly Learning Goals (inside Profile, zero XP/leaderboard)
     fun dailyQuestsTitle(lang: AppLanguage) = pick(lang, "ماموریت‌های امروز", "Dagens missioner")
     fun monthlyChallengeTitle(lang: AppLanguage) = pick(lang, "چالش ماهانه دانو", "Månedens Dano-udfordring")
     fun monthlyChallengeProgress(done: Int, total: Int, lang: AppLanguage) = pick(
@@ -420,19 +434,18 @@ object DanoStrings {
 
     // Profile
     fun profileTitle(lang: AppLanguage) = pick(lang, "پروفایل من", "Min profil")
-    fun dailyGoalProgress(today: Int, target: Int, lang: AppLanguage) = pick(
+    fun dailyLessonsProgress(done: Int, target: Int, lang: AppLanguage) = pick(
         lang,
-        "${formatNumber(today, lang)} از ${formatNumber(target, lang)} امتیاز امروز",
-        "${formatNumber(today, lang)} af ${formatNumber(target, lang)} point i dag"
+        "${formatNumber(done, lang)} از ${formatNumber(target, lang)} مرحله امروز",
+        "${formatNumber(done, lang)} af ${formatNumber(target, lang)} trin i dag"
     )
     fun statStreak(lang: AppLanguage) = pick(lang, "روزهای متوالی", "Dage i træk")
-    fun statTotalXp(lang: AppLanguage) = pick(lang, "مجموع امتیاز", "Samlede point")
     fun statLessons(lang: AppLanguage) = pick(lang, "مراحل تکمیل‌شده", "Fuldførte trin")
     fun statWords(lang: AppLanguage) = pick(lang, "واژگان یادگرفته‌شده", "Lærte ord")
     fun statLegendary(lang: AppLanguage) = pick(lang, "مراحل افسانه‌ای", "Legendariske trin")
     fun weeklyStreakTitle(lang: AppLanguage) = pick(lang, "تقویم هفتگی استریک", "Ugentlig stimekalender")
     fun myPlanTitle(lang: AppLanguage) = pick(lang, "برنامه یادگیری من", "Min læringsplan")
-    fun editPlan(lang: AppLanguage) = pick(lang, "ویرایش هدف و زمان", "Rediger mål og tid")
+    fun editPlan(lang: AppLanguage) = pick(lang, "ویرایش سطح و هدف", "Rediger niveau og mål")
     fun badgesTitle(lang: AppLanguage) = pick(lang, "نشان‌ها و دستاوردها", "Mærker og præstationer")
     fun weekdayShort(dayIndexMon0: Int, lang: AppLanguage): String = when (dayIndexMon0 % 7) {
         0 -> pick(lang, "د", "Ma")
@@ -472,13 +485,13 @@ object DanoStrings {
         "فعال‌سازی تشخیص گفتار دانمارکی در مراحل",
         "Aktivér dansk talegenkendelse i lektioner"
     )
-    fun studyPlanSectionTitle(lang: AppLanguage) = pick(lang, "زمان مطالعه و هدف یادگیری", "Daglig studietid og mål")
+    fun studyPlanSectionTitle(lang: AppLanguage) = pick(lang, "سطح زبان، زمان مطالعه و هدف", "Niveau, studietid og mål")
     fun resetProgressButton(lang: AppLanguage) = pick(lang, "بازنشانی کامل پیشرفت", "Nulstil al fremgang")
     fun resetStep1Title(lang: AppLanguage) = pick(lang, "بازنشانی پیشرفت؟", "Nulstil fremgang?")
     fun resetStep1Body(lang: AppLanguage) = pick(
         lang,
-        "آیا مطمئنی می‌خوای تمام مراحل، امتیازها، استریک و واژه‌نامه را پاک کنی؟",
-        "Er du sikker på, at du vil slette alle trin, point, stime og ordbog?"
+        "آیا مطمئنی می‌خوای تمام مراحل، استریک و واژه‌نامه را پاک کنی؟",
+        "Er du sikker på, at du vil slette alle trin, stime og ordbog?"
     )
     fun resetStep2Title(lang: AppLanguage) = pick(lang, "تایید نهایی (غیرقابل بازگشت)", "Endelig bekræftelse")
     fun resetStep2Body(lang: AppLanguage) = pick(

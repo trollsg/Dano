@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CurriculumData
 import com.example.data.ExerciseGenerator
+import com.example.data.LexiconEntry
+import com.example.data.LexiconRepository
 import com.example.data.StoriesRoleplayData
 import com.example.model.AppLanguage
 import com.example.model.ChapterInfo
@@ -37,6 +39,7 @@ import java.util.Locale
 enum class SessionMode {
     LESSON,
     LEGENDARY,
+    GOAL_FOCUS,
     HEART_REFILL,
     MISTAKE_REVIEW,
     LISTENING_PRACTICE,
@@ -47,29 +50,29 @@ data class ActiveSession(
     val mode: SessionMode,
     val lesson: LessonNode? = null,
     val chapter: ChapterInfo? = null,
+    val goalFocus: LearningGoal? = null,
     val exercises: List<Exercise> = emptyList(),
     val currentIndex: Int = 0,
     val sessionMistakes: Int = 0,
     val isCompleted: Boolean = false,
-    val earnedXp: Int = 0,
     val earnedRubies: Int = 0,
-    val chestBonusXp: Int = 0,
-    val xpBoostGranted: Boolean = false,
-    val xpBoostApplied: Boolean = false,
+    val chestBonusRubies: Int = 0,
+    val wordsPracticedCount: Int = 0,
     val streakIncreasedToday: Boolean = false,
     val newlyUnlockedWorldId: Int? = null
 ) {
     /**
-     * Word hints (dotted underline + instant Persian popover) are enabled ONLY in learning steps (1..10)
-     * and automatically disabled in harder steps (11..14), Step 15 Final Exam, Legendary challenges,
-     * and Review/Practice modes!
+     * Word hints (dotted underline + instant Persian popover) are enabled in learning steps (1..10)
+     * and Goal Focus sessions, and automatically disabled in harder steps (11..14), Step 15 Final Exam,
+     * Legendary challenges, and Review/Practice modes!
      */
     val wordHintsEnabled: Boolean
-        get() = mode == SessionMode.LESSON &&
-            lesson != null &&
-            lesson.stepInChapter <= 10 &&
-            lesson.type != LessonType.CHAPTER_FINAL_EXAM &&
-            lesson.type != LessonType.MIXED_PRACTICE
+        get() = (mode == SessionMode.GOAL_FOCUS) ||
+            (mode == SessionMode.LESSON &&
+                lesson != null &&
+                lesson.stepInChapter <= 10 &&
+                lesson.type != LessonType.CHAPTER_FINAL_EXAM &&
+                lesson.type != LessonType.MIXED_PRACTICE)
 }
 
 data class DanoUiState(
@@ -99,8 +102,13 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<DanoUiState> = _uiState.asStateFlow()
 
     val speechState: StateFlow<SpeechUiState> = speechService.state
+    val lexiconEntries: StateFlow<List<LexiconEntry>> = LexiconRepository.entries
+    val lexiconLoaded: StateFlow<Boolean> = LexiconRepository.isLoaded
 
     init {
+        viewModelScope.launch {
+            LexiconRepository.ensureLoaded(application)
+        }
         viewModelScope.launch {
             combine(storageService.progressFlow, storageService.settingsFlow) { progress, settings ->
                 progress to settings
@@ -128,7 +136,7 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Normalizes daily XP, daily quests, and AUTOMATICALLY consumes 1 Streak Freeze shield
+     * Normalizes daily quests and AUTOMATICALLY consumes 1 Streak Freeze shield
      * if the user missed exactly 1 day (yesterday) and owns a freeze shield!
      */
     private fun normalizeDailyState(p: UserProgress): Pair<UserProgress, Boolean> {
@@ -136,7 +144,6 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         var updated = p
         var mutated = false
 
-        // Reset daily quest counters on a new calendar day
         if (updated.dailyQuestDate != today) {
             updated = updated.copy(
                 dailyQuestDate = today,
@@ -149,7 +156,6 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
 
         if (updated.lastPracticeDate.isBlank()) return updated to mutated
 
-        val todayXp = if (updated.lastPracticeDate == today) updated.todayXp else 0
         val yesterday = offsetDateKey(-1)
         val twoDaysAgo = offsetDateKey(-2)
 
@@ -158,11 +164,9 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                 Triple(updated.streakDays, updated.streakFreezes, updated.frozenDates)
             }
             updated.frozenDates.contains(yesterday) -> {
-                // Already protected yesterday!
                 Triple(updated.streakDays, updated.streakFreezes, updated.frozenDates)
             }
             updated.lastPracticeDate == twoDaysAgo && updated.streakFreezes > 0 && updated.streakDays > 0 -> {
-                // Automatically consume 1 Streak Freeze to protect yesterday!
                 mutated = true
                 Triple(
                     updated.streakDays,
@@ -175,11 +179,11 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        if (todayXp != updated.todayXp || newStreak != updated.streakDays ||
-            newFreezes != updated.streakFreezes || newFrozenDates != updated.frozenDates
+        if (newStreak != updated.streakDays ||
+            newFreezes != updated.streakFreezes ||
+            newFrozenDates != updated.frozenDates
         ) {
             updated = updated.copy(
-                todayXp = todayXp,
                 streakDays = newStreak,
                 streakFreezes = newFreezes,
                 frozenDates = newFrozenDates
@@ -242,26 +246,37 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ==================== Onboarding & Plan ====================
+    // ==================== REAL Onboarding & Plan Personalization ====================
+
     fun completeOnboarding(goal: LearningGoal, level: CurrentLevel, dailyOption: DailyGoalOption) {
         audioService.playLessonComplete()
-        val updated = _uiState.value.progress.copy(
-            onboardingCompleted = true,
-            goal = goal,
-            level = level,
-            dailyMinutes = dailyOption.minutes,
-            hearts = 5,
-            dailyQuestDate = todayDateKey()
+        val (placedProgress, startWorldId) = applyLevelPlacement(
+            current = _uiState.value.progress.copy(
+                onboardingCompleted = true,
+                goal = goal,
+                dailyMinutes = dailyOption.minutes,
+                hearts = 5,
+                dailyQuestDate = todayDateKey()
+            ),
+            level = level
         )
-        persistProgress(updated)
+        _uiState.update { it.copy(selectedWorldId = startWorldId) }
+        persistProgress(placedProgress)
     }
 
-    fun updateStudyPlan(goal: LearningGoal, dailyOption: DailyGoalOption) {
+    fun updateStudyPlan(goal: LearningGoal, level: CurrentLevel, dailyOption: DailyGoalOption) {
         audioService.playTap()
-        val updated = _uiState.value.progress.copy(
+        val prevLevel = _uiState.value.progress.level
+        val base = _uiState.value.progress.copy(
             goal = goal,
             dailyMinutes = dailyOption.minutes
         )
+        val (updated, startWorldId) = applyLevelPlacement(base, level)
+        if (level != prevLevel) {
+            val highestLesson = CurriculumData.highestUnlockedLessonId(updated)
+            val targetWorld = CurriculumData.lessonsById[highestLesson]?.worldId ?: startWorldId
+            _uiState.update { it.copy(selectedWorldId = targetWorld) }
+        }
         persistProgress(updated)
     }
 
@@ -402,23 +417,16 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    // ==================== Daily & Monthly Quests ====================
+    // ==================== Daily & Monthly Milestones (Rubies Only, Zero XP) ====================
     fun claimDailyQuest(quest: DailyQuestItem) {
         val current = _uiState.value.progress
         if (quest.current < quest.target || current.claimedDailyQuestIds.contains(quest.id)) return
         audioService.playLessonComplete()
-        val now = System.currentTimeMillis()
-        val newBoostUntil = if (quest.grantsXpBoost) {
-            maxOf(current.xpBoostUntilEpochMs, now) + 15L * 60L * 1000L
-        } else {
-            current.xpBoostUntilEpochMs
-        }
         persistProgress(
             current.copy(
                 rubies = current.rubies + quest.rubyReward,
                 claimedDailyQuestIds = current.claimedDailyQuestIds + quest.id,
-                monthlyQuestsCompleted = current.monthlyQuestsCompleted + 1,
-                xpBoostUntilEpochMs = newBoostUntil
+                monthlyQuestsCompleted = current.monthlyQuestsCompleted + 1
             )
         )
     }
@@ -454,10 +462,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun completeTimedChallenge(matchesCount: Int) {
-        val baseXp = (matchesCount * 8).coerceIn(20, 120)
         val rubyEarned = if (matchesCount >= 8) 25 else 10
-        applyXpAndActivity(
-            baseXp = baseXp,
+        applyActivityProgress(
             rubyBonus = rubyEarned,
             countsAsLesson = true,
             isPerfect = matchesCount >= 10
@@ -475,9 +481,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun completeStory(story: InteractiveStory) {
         audioService.playLessonComplete()
-        applyXpAndActivity(
-            baseXp = story.xpReward,
-            rubyBonus = 15,
+        applyActivityProgress(
+            rubyBonus = story.rubyReward,
             countsAsLesson = true,
             isPerfect = true,
             extraTransform = { it.copy(completedStoryIds = it.completedStoryIds + story.id) }
@@ -495,9 +500,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun completeRoleplay(scenario: RoleplayScenario) {
         audioService.playLessonComplete()
-        applyXpAndActivity(
-            baseXp = scenario.xpReward,
-            rubyBonus = 15,
+        applyActivityProgress(
+            rubyBonus = scenario.rubyReward,
             countsAsLesson = true,
             isPerfect = true,
             extraTransform = { it.copy(completedRoleplayIds = it.completedRoleplayIds + scenario.id) }
@@ -520,10 +524,14 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         audioService.playTap()
         speechService.resetState()
         val chapter = CurriculumData.chaptersById[lesson.chapterId]
+        val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
         val exercises = ExerciseGenerator.generateForLesson(
             lesson = lesson,
             includeMicExercises = _uiState.value.settings.micExercisesEnabled,
-            isLegendary = false
+            isLegendary = false,
+            userLevel = progress.level,
+            goal = progress.goal,
+            dailyOption = dailyOption
         )
         _uiState.update {
             it.copy(
@@ -539,7 +547,7 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startLegendaryLesson(lesson: LessonNode) {
         val progress = _uiState.value.progress
-        if (!progress.completedLessonIds.contains(lesson.id)) return
+        if (!CurriculumData.allPassedLessonIds(progress).contains(lesson.id)) return
         if (progress.hearts <= 0) {
             audioService.playWrong()
             _uiState.update { it.copy(showHeartsRefillDialog = true) }
@@ -548,10 +556,14 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         audioService.playTap()
         speechService.resetState()
         val chapter = CurriculumData.chaptersById[lesson.chapterId]
+        val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
         val exercises = ExerciseGenerator.generateForLesson(
             lesson = lesson,
             includeMicExercises = _uiState.value.settings.micExercisesEnabled,
-            isLegendary = true
+            isLegendary = true,
+            userLevel = progress.level,
+            goal = progress.goal,
+            dailyOption = dailyOption
         )
         _uiState.update {
             it.copy(
@@ -559,6 +571,28 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     mode = SessionMode.LEGENDARY,
                     lesson = lesson,
                     chapter = chapter,
+                    exercises = exercises
+                )
+            )
+        }
+    }
+
+    fun startGoalFocusPractice() {
+        val progress = _uiState.value.progress
+        audioService.playTap()
+        speechService.resetState()
+        val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
+        val exercises = ExerciseGenerator.generateGoalFocusSession(
+            goal = progress.goal,
+            userLevel = progress.level,
+            dailyOption = dailyOption,
+            includeMicExercises = _uiState.value.settings.micExercisesEnabled
+        )
+        _uiState.update {
+            it.copy(
+                activeSession = ActiveSession(
+                    mode = SessionMode.GOAL_FOCUS,
+                    goalFocus = progress.goal,
                     exercises = exercises
                 )
             )
@@ -657,7 +691,7 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(
                 activeSession = state.activeSession?.copy(
-                    sessionMistakes = (state.activeSession.sessionMistakes) + 1
+                    sessionMistakes = state.activeSession.sessionMistakes + 1
                 ),
                 showHeartsRefillDialog = deductHeart && newHearts == 0
             )
@@ -682,8 +716,6 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         val today = todayDateKey()
         val yesterday = offsetDateKey(-1)
         val firstPracticeToday = current.lastPracticeDate != today
-        val now = System.currentTimeMillis()
-        val boostActive = now < current.xpBoostUntilEpochMs
 
         val newStreak = when {
             !firstPracticeToday -> current.streakDays.coerceAtLeast(1)
@@ -691,30 +723,28 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
             else -> 1
         }
 
-        val sessionWordIds = session.exercises.mapNotNull { it.relatedWordId }.toSet()
+        val sessionWordIds = session.exercises.flatMap { ex ->
+            when (ex) {
+                is Exercise.MatchingPairs -> ex.pairs.map { it.id }
+                else -> listOfNotNull(ex.relatedWordId)
+            }
+        }.toSet()
         val chapterWordIds = session.chapter?.vocabulary?.take(6)?.map { it.id }?.toSet().orEmpty()
+        val wordsCount = sessionWordIds.size.coerceAtLeast(3)
         val isPerfect = session.sessionMistakes == 0
 
         when (session.mode) {
-            SessionMode.HEART_REFILL, SessionMode.MISTAKE_REVIEW, SessionMode.LISTENING_PRACTICE, SessionMode.DICTIONARY_MATCH -> {
+            SessionMode.GOAL_FOCUS,
+            SessionMode.HEART_REFILL,
+            SessionMode.MISTAKE_REVIEW,
+            SessionMode.LISTENING_PRACTICE,
+            SessionMode.DICTIONARY_MATCH -> {
                 audioService.playLessonComplete()
-                val rawXp = when (session.mode) {
-                    SessionMode.HEART_REFILL -> 15
-                    SessionMode.MISTAKE_REVIEW -> 25
-                    SessionMode.LISTENING_PRACTICE -> 30
-                    SessionMode.DICTIONARY_MATCH -> 25
-                    else -> 20
-                }
-                val earned = if (boostActive) rawXp * 2 else rawXp
-                val rubiesEarned = 10
-                val newWeeklyXp = current.weeklyXp + earned
+                val rubiesEarned = if (session.mode == SessionMode.GOAL_FOCUS) 18 else 12
                 val updated = current.copy(
                     hearts = if (session.mode == SessionMode.HEART_REFILL) 5 else current.hearts,
-                    totalXp = current.totalXp + earned,
-                    todayXp = (if (firstPracticeToday) 0 else current.todayXp) + earned,
-                    weeklyXp = newWeeklyXp,
-                    leagueTier = computeLeagueTier(current.leagueTier, newWeeklyXp),
                     rubies = current.rubies + rubiesEarned,
+                    learnedWordIds = current.learnedWordIds + sessionWordIds,
                     lastPracticeDate = today,
                     streakDays = newStreak,
                     streakHistoryDates = current.streakHistoryDates + today,
@@ -727,9 +757,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         activeSession = session.copy(
                             isCompleted = true,
-                            earnedXp = earned,
                             earnedRubies = rubiesEarned,
-                            xpBoostApplied = boostActive,
+                            wordsPracticedCount = wordsCount,
                             streakIncreasedToday = firstPracticeToday
                         )
                     )
@@ -739,15 +768,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
             SessionMode.LEGENDARY -> {
                 val lesson = session.lesson ?: return
                 audioService.playWorldUnlock()
-                val rawXp = lesson.xpReward * 2
-                val earned = if (boostActive) rawXp * 2 else rawXp
-                val rubiesEarned = 30
-                val newWeeklyXp = current.weeklyXp + earned
+                val rubiesEarned = 35
                 val updated = current.copy(
-                    totalXp = current.totalXp + earned,
-                    todayXp = (if (firstPracticeToday) 0 else current.todayXp) + earned,
-                    weeklyXp = newWeeklyXp,
-                    leagueTier = computeLeagueTier(current.leagueTier, newWeeklyXp),
                     rubies = current.rubies + rubiesEarned,
                     lastPracticeDate = today,
                     streakDays = newStreak,
@@ -763,9 +785,8 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         activeSession = session.copy(
                             isCompleted = true,
-                            earnedXp = earned,
                             earnedRubies = rubiesEarned,
-                            xpBoostApplied = boostActive,
+                            wordsPracticedCount = wordsCount,
                             streakIncreasedToday = firstPracticeToday
                         )
                     )
@@ -777,43 +798,25 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                 val isChest = lesson.type == LessonType.PRONUNCIATION_CHEST ||
                     lesson.type == LessonType.DIALOGUE_CHEST
                 val isChapterExam = lesson.type == LessonType.CHAPTER_FINAL_EXAM
-                val chestBonus = if (isChest && !current.chestClaimedLessonIds.contains(lesson.id)) 25 else 0
-                val baseXp = if (boostActive) lesson.xpReward * 2 else lesson.xpReward
-                val totalEarned = baseXp + chestBonus
-                val rubiesEarned = when {
-                    isChapterExam -> 30
-                    chestBonus > 0 -> 20
-                    else -> 12
-                }
-                // Completing a Chapter Final Exam automatically grants 15 minutes of 2x XP Boost!
-                val grantsBoost = isChapterExam
-                val newBoostUntil = if (grantsBoost) {
-                    maxOf(current.xpBoostUntilEpochMs, now) + 15L * 60L * 1000L
-                } else {
-                    current.xpBoostUntilEpochMs
-                }
+                val chestBonusRubies = if (isChest && !current.chestClaimedLessonIds.contains(lesson.id)) 20 else 0
+                val baseRubies = if (isChapterExam) 35 else 15
+                val totalRubies = baseRubies + chestBonusRubies
 
                 val prevUnlockedWorlds = (1..5).filter { CurriculumData.isWorldUnlocked(it, current) }.toSet()
                 val newCompleted = current.completedLessonIds + lesson.id
-                val newWeeklyXp = current.weeklyXp + totalEarned
 
                 val updated = current.copy(
-                    totalXp = current.totalXp + totalEarned,
-                    todayXp = (if (firstPracticeToday) 0 else current.todayXp) + totalEarned,
-                    weeklyXp = newWeeklyXp,
-                    leagueTier = computeLeagueTier(current.leagueTier, newWeeklyXp),
-                    rubies = current.rubies + rubiesEarned,
+                    rubies = current.rubies + totalRubies,
                     lastPracticeDate = today,
                     streakDays = newStreak,
                     streakHistoryDates = current.streakHistoryDates + today,
                     completedLessonIds = newCompleted,
                     learnedWordIds = current.learnedWordIds + sessionWordIds + chapterWordIds,
-                    chestClaimedLessonIds = if (chestBonus > 0) {
+                    chestClaimedLessonIds = if (chestBonusRubies > 0) {
                         current.chestClaimedLessonIds + lesson.id
                     } else {
                         current.chestClaimedLessonIds
                     },
-                    xpBoostUntilEpochMs = newBoostUntil,
                     dailyQuestDate = today,
                     dailyLessonsDone = (if (current.dailyQuestDate == today) current.dailyLessonsDone else 0) + 1,
                     dailyPerfectLessons = (if (current.dailyQuestDate == today) current.dailyPerfectLessons else 0) + if (isPerfect) 1 else 0
@@ -832,11 +835,9 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         activeSession = session.copy(
                             isCompleted = true,
-                            earnedXp = baseXp,
-                            earnedRubies = rubiesEarned,
-                            chestBonusXp = chestBonus,
-                            xpBoostGranted = grantsBoost,
-                            xpBoostApplied = boostActive,
+                            earnedRubies = totalRubies,
+                            chestBonusRubies = chestBonusRubies,
+                            wordsPracticedCount = wordsCount,
                             streakIncreasedToday = firstPracticeToday,
                             newlyUnlockedWorldId = newlyUnlockedWorld
                         )
@@ -846,8 +847,7 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun applyXpAndActivity(
-        baseXp: Int,
+    private fun applyActivityProgress(
         rubyBonus: Int,
         countsAsLesson: Boolean,
         isPerfect: Boolean,
@@ -857,23 +857,15 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         val today = todayDateKey()
         val yesterday = offsetDateKey(-1)
         val firstPracticeToday = current.lastPracticeDate != today
-        val now = System.currentTimeMillis()
-        val boostActive = now < current.xpBoostUntilEpochMs
-        val earned = if (boostActive) baseXp * 2 else baseXp
 
         val newStreak = when {
             !firstPracticeToday -> current.streakDays.coerceAtLeast(1)
             current.lastPracticeDate == yesterday || current.frozenDates.contains(yesterday) -> current.streakDays + 1
             else -> 1
         }
-        val newWeeklyXp = current.weeklyXp + earned
 
         val updated = extraTransform(
             current.copy(
-                totalXp = current.totalXp + earned,
-                todayXp = (if (firstPracticeToday) 0 else current.todayXp) + earned,
-                weeklyXp = newWeeklyXp,
-                leagueTier = computeLeagueTier(current.leagueTier, newWeeklyXp),
                 rubies = current.rubies + rubyBonus,
                 lastPracticeDate = today,
                 streakDays = newStreak,
@@ -928,37 +920,56 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         /**
-         * Dano Score (0..100) representing Danish mastery progression across chapters & legendary milestones.
+         * REAL Placement Engine:
+         * - ZERO: Starts at World 1, Chapter 1, Lesson 1 (no pre-placed lessons).
+         * - SOME_WORDS: Places past Chapter 1 (Lessons 1..15), starts at World 1, Chapter 2 (Lesson 16),
+         *   and adds Chapter 1 foundational vocabulary to learnedWordIds.
+         * - BASIC_CONVERSATION: Places past World 1 (Lessons 1..45), unlocks World 2 immediately,
+         *   starts at World 2, Chapter 4 (Lesson 46), and adds Chapters 1..3 vocabulary to learnedWordIds.
          */
-        fun computeDanoScore(p: UserProgress): Int {
-            val baseFromLessons = (p.completedLessonIds.size * 0.36f)
-            val bonusFromLegendary = (p.legendaryLessonIds.size * 0.35f)
-            val bonusFromStories = (p.completedStoryIds.size + p.completedRoleplayIds.size) * 1.5f
-            return (baseFromLessons + bonusFromLegendary + bonusFromStories).toInt().coerceIn(0, 100)
-        }
-
-        fun xpBoostMinutesRemaining(p: UserProgress): Int {
-            val diff = p.xpBoostUntilEpochMs - System.currentTimeMillis()
-            if (diff <= 0L) return 0
-            return ((diff + 59_999L) / 60_000L).toInt()
+        fun applyLevelPlacement(current: UserProgress, level: CurrentLevel): Pair<UserProgress, Int> {
+            return when (level) {
+                CurrentLevel.ZERO -> {
+                    current.copy(
+                        level = level,
+                        placedLessonIds = emptySet()
+                    ) to 1
+                }
+                CurrentLevel.SOME_WORDS -> {
+                    val ch1Vocab = CurriculumData.chaptersById[1]?.vocabulary?.map { it.id }.orEmpty()
+                    current.copy(
+                        level = level,
+                        placedLessonIds = (1..15).toSet(),
+                        learnedWordIds = current.learnedWordIds + ch1Vocab
+                    ) to 1
+                }
+                CurrentLevel.BASIC_CONVERSATION -> {
+                    val w1Vocab = (1..3).flatMap { chId ->
+                        CurriculumData.chaptersById[chId]?.vocabulary?.map { it.id }.orEmpty()
+                    }
+                    current.copy(
+                        level = level,
+                        placedLessonIds = (1..45).toSet(),
+                        learnedWordIds = current.learnedWordIds + w1Vocab
+                    ) to 2
+                }
+            }
         }
 
         fun buildDailyQuests(p: UserProgress): List<DailyQuestItem> {
             val today = todayDateKey()
             val lessonsToday = if (p.dailyQuestDate == today) p.dailyLessonsDone else 0
             val perfectToday = if (p.dailyQuestDate == today) p.dailyPerfectLessons else 0
-            val xpToday = if (p.lastPracticeDate == today) p.todayXp else 0
 
             return listOf(
                 DailyQuestItem(
-                    id = "q_xp_50",
-                    titleFa = "۵۰ امتیاز امروز کسب کن",
-                    titleDa = "Optjen 50 point i dag",
-                    current = xpToday.coerceAtMost(50),
-                    target = 50,
-                    rubyReward = 25,
-                    grantsXpBoost = false,
-                    emoji = "⚡"
+                    id = "q_lesson_1",
+                    titleFa = "۱ مرحله یا تمرین امروز کامل کن",
+                    titleDa = "Fuldfør 1 trin eller øvelse i dag",
+                    current = lessonsToday.coerceAtMost(1),
+                    target = 1,
+                    rubyReward = 20,
+                    emoji = "🔥"
                 ),
                 DailyQuestItem(
                     id = "q_lessons_2",
@@ -967,7 +978,6 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     current = lessonsToday.coerceAtMost(2),
                     target = 2,
                     rubyReward = 35,
-                    grantsXpBoost = false,
                     emoji = "🎯"
                 ),
                 DailyQuestItem(
@@ -977,21 +987,9 @@ class DanoViewModel(application: Application) : AndroidViewModel(application) {
                     current = perfectToday.coerceAtMost(1),
                     target = 1,
                     rubyReward = 45,
-                    grantsXpBoost = true,
                     emoji = "💎"
                 )
             )
-        }
-
-        private fun computeLeagueTier(currentTier: Int, weeklyXp: Int): Int {
-            val earnedTier = when {
-                weeklyXp >= 900 -> 4
-                weeklyXp >= 600 -> 3
-                weeklyXp >= 350 -> 2
-                weeklyXp >= 160 -> 1
-                else -> 0
-            }
-            return maxOf(currentTier, earnedTier).coerceIn(0, 4)
         }
     }
 }

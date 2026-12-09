@@ -130,6 +130,7 @@ fun LearningPathScreen(
     onOpenRubyShop: () -> Unit,
     onLessonClick: (LessonNode) -> Unit,
     onStartLegendaryLesson: (LessonNode) -> Unit,
+    onStartGoalFocusPractice: () -> Unit,
     onOpenTimedChallenge: (Int) -> Unit,
     onLockedLessonClick: () -> Unit,
     onOpenGuidebook: (ChapterInfo) -> Unit,
@@ -143,6 +144,9 @@ fun LearningPathScreen(
 ) {
     val world = CurriculumData.worldsById[selectedWorldId] ?: CurriculumData.worlds.first()
     val chapters = CurriculumData.chaptersForWorld(world.id)
+    val passedIds = remember(progress.completedLessonIds, progress.placedLessonIds) {
+        CurriculumData.allPassedLessonIds(progress)
+    }
     val highestUnlocked = CurriculumData.highestUnlockedLessonId(progress)
     val worldAccent = worldAccentColor(world.id)
     val worldLedge = worldDarkLedgeColor(world.id)
@@ -150,19 +154,7 @@ fun LearningPathScreen(
     var selectedCompletedLesson by remember { mutableStateOf<LessonNode?>(null) }
 
     val completedInWorld = CurriculumData.allLessons
-        .count { it.worldId == world.id && progress.completedLessonIds.contains(it.id) }
-
-    // Refresh XP boost countdown every 15 seconds while active
-    var boostMinutes by remember(progress.xpBoostUntilEpochMs) {
-        mutableIntStateOf(DanoViewModel.xpBoostMinutesRemaining(progress))
-    }
-    LaunchedEffect(progress.xpBoostUntilEpochMs) {
-        while (true) {
-            boostMinutes = DanoViewModel.xpBoostMinutesRemaining(progress)
-            if (boostMinutes <= 0) break
-            delay(15_000L)
-        }
-    }
+        .count { it.worldId == world.id && passedIds.contains(it.id) }
 
     Box(
         modifier = Modifier
@@ -179,7 +171,6 @@ fun LearningPathScreen(
         ) {
             TopMapHeaderBar(
                 progress = progress,
-                boostMinutesRemaining = boostMinutes,
                 language = language,
                 onStreakClick = onOpenStreakHub,
                 onRubiesClick = onOpenRubyShop,
@@ -206,9 +197,17 @@ fun LearningPathScreen(
                     )
                 }
 
+                item(key = "goal_focus_card_${progress.goal.id}_${progress.level.id}") {
+                    PersonalGoalFocusCard(
+                        progress = progress,
+                        language = language,
+                        onStartGoalFocus = onStartGoalFocusPractice
+                    )
+                }
+
                 chapters.forEach { chapter ->
                     val lessons = CurriculumData.lessonsForChapter(chapter.id)
-                    val completedInChapter = lessons.count { progress.completedLessonIds.contains(it.id) }
+                    val completedInChapter = lessons.count { passedIds.contains(it.id) }
 
                     item(key = "chapter_header_${chapter.id}") {
                         Tactile3DChapterBanner(
@@ -225,7 +224,7 @@ fun LearningPathScreen(
                         items = lessons,
                         key = { "lesson_${it.id}" }
                     ) { lesson ->
-                        val isCompleted = progress.completedLessonIds.contains(lesson.id)
+                        val isCompleted = passedIds.contains(lesson.id)
                         val isLegendary = progress.legendaryLessonIds.contains(lesson.id)
                         val isCurrent = lesson.id == highestUnlocked
                         val isUnlocked = lesson.id <= highestUnlocked
@@ -312,16 +311,14 @@ fun LearningPathScreen(
 @Composable
 private fun TopMapHeaderBar(
     progress: UserProgress,
-    boostMinutesRemaining: Int,
     language: AppLanguage,
     onStreakClick: () -> Unit,
     onRubiesClick: () -> Unit,
     onHeartsClick: () -> Unit
 ) {
-    val dailyTarget = DailyGoalOption.fromMinutes(progress.dailyMinutes).xpTarget
-    val danoScore = remember(progress.completedLessonIds.size, progress.legendaryLessonIds.size, progress.completedStoryIds.size, progress.completedRoleplayIds.size) {
-        DanoViewModel.computeDanoScore(progress)
-    }
+    val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
+    val todayKey = remember { DanoViewModel.todayDateKey() }
+    val lessonsToday = if (progress.dailyQuestDate == todayKey) progress.dailyLessonsDone else 0
     val sound = LocalDanoSound.current
 
     Surface(
@@ -343,7 +340,7 @@ private fun TopMapHeaderBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Danish Flag + Dano Mastery Score!
+                // Danish Flag + Real Active Level Badge (No XP / No Dano Score!)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -351,13 +348,13 @@ private fun TopMapHeaderBar(
                         .clip(RoundedCornerShape(50))
                         .background(DanoBg)
                         .border(1.2.dp, DanoBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                        .testTag("dano_score_badge")
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("dano_level_badge")
                 ) {
                     DanishFlagBadge(size = 20.dp)
                     Text(
-                        text = DanoStrings.formatNumber(danoScore, language),
-                        style = MaterialTheme.typography.labelLarge,
+                        text = DanoStrings.levelBadgeShort(progress.level, language),
+                        style = MaterialTheme.typography.labelMedium,
                         color = DanoWhite,
                         fontWeight = FontWeight.Black
                     )
@@ -368,7 +365,6 @@ private fun TopMapHeaderBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Clickable Streak Flame -> Streak Hub
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -397,7 +393,6 @@ private fun TopMapHeaderBar(
                         )
                     }
 
-                    // Clickable Rubies -> Ruby Shop
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -421,7 +416,6 @@ private fun TopMapHeaderBar(
                         )
                     }
 
-                    // Hearts Pill
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
@@ -452,40 +446,8 @@ private fun TopMapHeaderBar(
                 }
             }
 
-            // Active 2x XP Boost Live Countdown Banner
-            if (boostMinutesRemaining > 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Brush.horizontalGradient(listOf(DanoViolet.copy(alpha = 0.35f), DanishRed.copy(alpha = 0.30f))))
-                        .border(1.dp, DanoViolet, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.Bolt, contentDescription = null, tint = DanoGold, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = DanoStrings.xpBoostBanner(language),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DanoWhite,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Text(
-                        text = DanoStrings.xpBoostActiveShort(boostMinutesRemaining, language),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DanoGold,
-                        fontWeight = FontWeight.Black
-                    )
-                }
-            }
-
-            val dailyFraction = (progress.todayXp.toFloat() / dailyTarget.toFloat()).coerceIn(0f, 1f)
+            // Daily Lessons Progress Bar (no XP!)
+            val dailyFraction = (lessonsToday.toFloat() / dailyOption.suggestedLessons.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -503,12 +465,69 @@ private fun TopMapHeaderBar(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = DanoStrings.dailyGoalProgress(progress.todayXp, dailyTarget, language),
+                    text = DanoStrings.dailyLessonsProgress(lessonsToday, dailyOption.suggestedLessons, language),
                     style = MaterialTheme.typography.labelSmall,
                     color = DanoTextSecondary,
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun PersonalGoalFocusCard(
+    progress: UserProgress,
+    language: AppLanguage,
+    onStartGoalFocus: () -> Unit
+) {
+    val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
+    Surface(
+        color = DanoSurface,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.4.dp, DanishRed.copy(alpha = 0.55f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("personal_goal_focus_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "🎯 ${DanoStrings.personalFocusTitle(progress.goal, language)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DanoWhite,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${DanoStrings.levelPlacementSummary(progress.level, language)} · ${DanoStrings.exercisesUnit(dailyOption.exercisesPerLesson, language)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DanoGold,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            TactileButton(
+                text = DanoStrings.personalFocusButton(language),
+                onClick = onStartGoalFocus,
+                containerColor = DanishRed,
+                shadowColor = DanishRedDark,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("start_goal_focus_btn")
+            )
         }
     }
 }

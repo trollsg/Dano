@@ -241,7 +241,7 @@ fun InteractiveStoryScreen(
 
             TactileButton(
                 text = if (isLastStep) {
-                    "${DanoStrings.storyFinishBtn(language)} (+${DanoStrings.formatNumber(story.xpReward, language)})"
+                    "${DanoStrings.storyFinishBtn(language)} (+${DanoStrings.formatNumber(story.rubyReward, language)} 💎)"
                 } else {
                     DanoStrings.storyNextLine(language)
                 },
@@ -453,7 +453,7 @@ fun RoleplayConversationScreen(
 
             TactileButton(
                 text = if (isLastTurn) {
-                    "${DanoStrings.roleplayFinishBtn(language)} (+${DanoStrings.formatNumber(scenario.xpReward, language)})"
+                    "${DanoStrings.roleplayFinishBtn(language)} (+${DanoStrings.formatNumber(scenario.rubyReward, language)} 💎)"
                 } else {
                     DanoStrings.continueLabel(language)
                 },

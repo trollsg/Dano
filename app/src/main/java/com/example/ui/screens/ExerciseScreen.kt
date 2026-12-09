@@ -368,6 +368,9 @@ fun ExerciseScreen(
                     session.mode == SessionMode.LEGENDARY -> {
                         SpecialTagBanner("👑 ${DanoStrings.legendaryModeBadge(language)}", DanoGold)
                     }
+                    session.mode == SessionMode.GOAL_FOCUS && session.goalFocus != null -> {
+                        SpecialTagBanner("🎯 ${DanoStrings.goalFocusSessionBadge(session.goalFocus, language)}", DanishRed)
+                    }
                     session.mode == SessionMode.HEART_REFILL -> {
                         SpecialTagBanner(DanoStrings.refillHeartsHeader(language), DanoGreen)
                     }
@@ -1376,17 +1379,17 @@ private fun LessonCompletedCelebrationScreen(
     accessory: WorldAccessory,
     onContinue: () -> Unit
 ) {
-    val totalXp = session.earnedXp + session.chestBonusXp
     val totalQ = session.exercises.size.coerceAtLeast(1)
     val accuracy = (((totalQ - session.sessionMistakes).coerceAtLeast(0) * 100f) / totalQ).toInt().coerceIn(50, 100)
+    val wordsPracticed = session.wordsPracticedCount.coerceAtLeast(3)
 
     var animateCounters by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { animateCounters = true }
 
-    val animatedXp by animateIntAsState(
-        targetValue = if (animateCounters) totalXp else 0,
+    val animatedWords by animateIntAsState(
+        targetValue = if (animateCounters) wordsPracticed else 0,
         animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
-        label = "xp_count"
+        label = "words_count"
     )
     val animatedRubies by animateIntAsState(
         targetValue = if (animateCounters) session.earnedRubies else 0,
@@ -1440,14 +1443,14 @@ private fun LessonCompletedCelebrationScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // 3 Tactile Animated Stat Cards (XP, Rubies, Accuracy)
+            // 3 Tactile Animated Stat Cards (Words, Rubies, Accuracy — zero XP!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CelebrationStatCard(
-                    title = DanoStrings.earnedXpShortLabel(language),
-                    value = "+${DanoStrings.formatNumber(animatedXp, language)}",
+                    title = DanoStrings.wordsLearnedShortLabel(language),
+                    value = "+${DanoStrings.formatNumber(animatedWords, language)}",
                     accentColor = DanoGold,
                     modifier = Modifier.weight(1f)
                 )
@@ -1465,7 +1468,7 @@ private fun LessonCompletedCelebrationScreen(
                 )
             }
 
-            if (session.chestBonusXp > 0) {
+            if (session.chestBonusRubies > 0) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
@@ -1480,31 +1483,10 @@ private fun LessonCompletedCelebrationScreen(
                     Icon(Icons.Filled.CardGiftcard, contentDescription = null, tint = DanoGold, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = DanoStrings.chestBonusLabel(session.chestBonusXp, language),
+                        text = DanoStrings.chestRubiesBonusLabel(session.chestBonusRubies, language),
                         style = MaterialTheme.typography.titleSmall,
                         color = DanoGold,
                         fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-
-            if (session.xpBoostGranted) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(DanoViolet.copy(alpha = 0.2f))
-                        .border(1.4.dp, DanoViolet, RoundedCornerShape(16.dp))
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "⚡ ${DanoStrings.xpBoostGrantedLabel(language)}",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DanoWhite,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
                     )
                 }
             }

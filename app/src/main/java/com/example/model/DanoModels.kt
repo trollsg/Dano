@@ -28,11 +28,15 @@ enum class CurrentLevel(val id: String) {
     }
 }
 
-enum class DailyGoalOption(val minutes: Int, val xpTarget: Int, val suggestedLessons: Int) {
-    LIGHT(5, 30, 1),
-    REGULAR(10, 60, 2),
-    SERIOUS(15, 100, 3),
-    PRO(20, 150, 5);
+enum class DailyGoalOption(
+    val minutes: Int,
+    val suggestedLessons: Int,
+    val exercisesPerLesson: Int
+) {
+    LIGHT(5, 1, 5),
+    REGULAR(10, 2, 6),
+    SERIOUS(15, 3, 8),
+    PRO(20, 4, 10);
 
     companion object {
         fun fromMinutes(minutes: Int): DailyGoalOption =
@@ -135,8 +139,7 @@ data class LessonNode(
     val stepInChapter: Int, // 1..15
     val type: LessonType,
     val titleFa: String,
-    val titleDa: String,
-    val xpReward: Int
+    val titleDa: String
 )
 
 sealed class Exercise(val id: String, val relatedWordId: String? = null) {
@@ -221,30 +224,26 @@ data class UserProgress(
     val goal: LearningGoal = LearningGoal.MIGRATION,
     val level: CurrentLevel = CurrentLevel.ZERO,
     val dailyMinutes: Int = 10,
-    val totalXp: Int = 0,
-    val todayXp: Int = 0,
     val lastPracticeDate: String = "",
     val streakDays: Int = 0,
     val streakHistoryDates: Set<String> = emptySet(),
     val frozenDates: Set<String> = emptySet(),
     val hearts: Int = 5,
     val completedLessonIds: Set<Int> = emptySet(),
+    val placedLessonIds: Set<Int> = emptySet(),
     val legendaryLessonIds: Set<Int> = emptySet(),
     val mistakeWordIds: Set<String> = emptySet(),
     val learnedWordIds: Set<String> = emptySet(),
     val pronunciationPassedCount: Int = 0,
     val chestClaimedLessonIds: Set<Int> = emptySet(),
-    // Pro gamification economy & retention
+    // Ruby Shop & Streak Protection
     val rubies: Int = 120,
     val streakFreezes: Int = 1,
     val claimedStreakGoals: Set<Int> = emptySet(),
-    val xpBoostUntilEpochMs: Long = 0L,
     val ownedHugoAccessories: Set<String> = emptySet(),
     val equippedHugoAccessory: String = "",
     val timeBoosterCount: Int = 0,
-    // Weekly Leagues & Quests
-    val weeklyXp: Int = 0,
-    val leagueTier: Int = 0, // 0=Bronze, 1=Silver, 2=Gold, 3=Ruby, 4=Diamond
+    // Daily & Monthly Learning Milestones (no XP, no leaderboard)
     val dailyQuestDate: String = "",
     val dailyLessonsDone: Int = 0,
     val dailyPerfectLessons: Int = 0,
@@ -293,7 +292,7 @@ data class InteractiveStory(
     val emoji: String,
     val levelTagFa: String,
     val levelTagDa: String,
-    val xpReward: Int,
+    val rubyReward: Int,
     val steps: List<StoryStep>
 )
 
@@ -324,7 +323,7 @@ data class RoleplayScenario(
     val partnerNameFa: String,
     val partnerNameDa: String,
     val partnerEmoji: String,
-    val xpReward: Int,
+    val rubyReward: Int,
     val turns: List<RoleplayTurn>
 )
 
@@ -344,14 +343,6 @@ data class RoleplayChoice(
     val feedbackDa: String
 )
 
-data class LeagueCompetitor(
-    val nameFa: String,
-    val nameDa: String,
-    val avatarEmoji: String,
-    val weeklyXp: Int,
-    val isCurrentUser: Boolean = false
-)
-
 data class DailyQuestItem(
     val id: String,
     val titleFa: String,
@@ -359,14 +350,12 @@ data class DailyQuestItem(
     val current: Int,
     val target: Int,
     val rubyReward: Int,
-    val grantsXpBoost: Boolean,
     val emoji: String
 )
 
 enum class MainTab {
     HOME,
     PRACTICE,
-    LEAGUE,
     PROFILE,
     SETTINGS
 }

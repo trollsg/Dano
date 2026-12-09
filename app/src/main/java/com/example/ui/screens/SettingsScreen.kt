@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.DanoStrings
 import com.example.model.AppLanguage
+import com.example.model.CurrentLevel
 import com.example.model.DailyGoalOption
 import com.example.model.LearningGoal
 import com.example.model.UserProgress
@@ -75,6 +76,7 @@ fun SettingsScreen(
     onSetSoundEffects: (Boolean) -> Unit,
     onSetWordTts: (Boolean) -> Unit,
     onSetMicExercises: (Boolean) -> Unit,
+    onUpdateLevel: (CurrentLevel) -> Unit,
     onUpdateDailyOption: (DailyGoalOption) -> Unit,
     onUpdateGoal: (LearningGoal) -> Unit,
     onResetProgress: () -> Unit
@@ -207,6 +209,43 @@ fun SettingsScreen(
                         color = DanoWhite,
                         fontWeight = FontWeight.Bold
                     )
+
+                    // Real Danish Level & Placement Selector
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CurrentLevel.entries.forEach { lvl ->
+                            val isSelected = progress.level == lvl
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) DanishRedSoft else DanoBg)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) DanishRed else DanoBorder,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable { onUpdateLevel(lvl) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("settings_level_${lvl.id}"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = DanoStrings.levelLabel(lvl, language),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = DanoWhite,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = DanoStrings.levelPlacementSummary(lvl, language),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) DanoGold else DanoTextSecondary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     // Daily time selector
                     Row(

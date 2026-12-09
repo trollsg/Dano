@@ -565,7 +565,7 @@ private fun DailyTimeStep(
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = DanoStrings.pointsUnit(opt.xpTarget, language),
+                                text = DanoStrings.exercisesUnit(opt.exercisesPerLesson, language),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isSelected) DanoWhite else DanoGold,
                                 fontWeight = FontWeight.Bold
@@ -647,13 +647,12 @@ private fun PlanReadyStep(
     dailyOption: DailyGoalOption,
     onFinish: () -> Unit
 ) {
-    val speedFactor = when (level) {
-        CurrentLevel.ZERO -> 1.0
-        CurrentLevel.SOME_WORDS -> 0.85
-        CurrentLevel.BASIC_CONVERSATION -> 0.72
+    val remainingLessons = when (level) {
+        CurrentLevel.ZERO -> 225
+        CurrentLevel.SOME_WORDS -> 210
+        CurrentLevel.BASIC_CONVERSATION -> 180
     }
-    val daysPerWorld = ((45.0 / dailyOption.suggestedLessons) * speedFactor).toInt().coerceAtLeast(7)
-    val totalDays = daysPerWorld * 5
+    val totalDays = (remainingLessons.toDouble() / dailyOption.suggestedLessons).toInt().coerceAtLeast(15)
 
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -690,8 +689,8 @@ private fun PlanReadyStep(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     PlanMetricRow(
-                        label = DanoStrings.planDailyTarget(language),
-                        value = DanoStrings.pointsUnit(dailyOption.xpTarget, language),
+                        label = DanoStrings.planStartPointLabel(language),
+                        value = DanoStrings.levelPlacementSummary(level, language),
                         valueColor = DanoGold
                     )
                     PlanMetricRow(
@@ -700,8 +699,8 @@ private fun PlanReadyStep(
                         valueColor = DanoGreen
                     )
                     PlanMetricRow(
-                        label = DanoStrings.planWorldEstimate(language),
-                        value = DanoStrings.daysUnit(daysPerWorld, language),
+                        label = DanoStrings.planExercisesPerLesson(language),
+                        value = DanoStrings.exercisesUnit(dailyOption.exercisesPerLesson, language),
                         valueColor = DanoWhite
                     )
                     PlanMetricRow(

@@ -68,14 +68,13 @@ class StorageService(private val context: Context) {
         obj.put("goal", p.goal.id)
         obj.put("level", p.level.id)
         obj.put("dailyMinutes", p.dailyMinutes)
-        obj.put("totalXp", p.totalXp)
-        obj.put("todayXp", p.todayXp)
         obj.put("lastPracticeDate", p.lastPracticeDate)
         obj.put("streakDays", p.streakDays)
         obj.put("streakHistoryDates", JSONArray(p.streakHistoryDates.toList()))
         obj.put("frozenDates", JSONArray(p.frozenDates.toList()))
         obj.put("hearts", p.hearts)
         obj.put("completedLessonIds", JSONArray(p.completedLessonIds.toList()))
+        obj.put("placedLessonIds", JSONArray(p.placedLessonIds.toList()))
         obj.put("legendaryLessonIds", JSONArray(p.legendaryLessonIds.toList()))
         obj.put("mistakeWordIds", JSONArray(p.mistakeWordIds.toList()))
         obj.put("learnedWordIds", JSONArray(p.learnedWordIds.toList()))
@@ -85,13 +84,10 @@ class StorageService(private val context: Context) {
         obj.put("rubies", p.rubies)
         obj.put("streakFreezes", p.streakFreezes)
         obj.put("claimedStreakGoals", JSONArray(p.claimedStreakGoals.toList()))
-        obj.put("xpBoostUntilEpochMs", p.xpBoostUntilEpochMs)
         obj.put("ownedHugoAccessories", JSONArray(p.ownedHugoAccessories.toList()))
         obj.put("equippedHugoAccessory", p.equippedHugoAccessory)
         obj.put("timeBoosterCount", p.timeBoosterCount)
 
-        obj.put("weeklyXp", p.weeklyXp)
-        obj.put("leagueTier", p.leagueTier)
         obj.put("dailyQuestDate", p.dailyQuestDate)
         obj.put("dailyLessonsDone", p.dailyLessonsDone)
         obj.put("dailyPerfectLessons", p.dailyPerfectLessons)
@@ -113,14 +109,13 @@ class StorageService(private val context: Context) {
                 goal = LearningGoal.fromId(obj.optString("goal", "migration")),
                 level = CurrentLevel.fromId(obj.optString("level", "zero")),
                 dailyMinutes = obj.optInt("dailyMinutes", 10),
-                totalXp = obj.optInt("totalXp", 0),
-                todayXp = obj.optInt("todayXp", 0),
                 lastPracticeDate = obj.optString("lastPracticeDate", ""),
                 streakDays = obj.optInt("streakDays", 0),
                 streakHistoryDates = readStringSet(obj.optJSONArray("streakHistoryDates")),
                 frozenDates = readStringSet(obj.optJSONArray("frozenDates")),
                 hearts = obj.optInt("hearts", 5).coerceIn(0, 5),
                 completedLessonIds = readIntSet(obj.optJSONArray("completedLessonIds")),
+                placedLessonIds = readIntSet(obj.optJSONArray("placedLessonIds")),
                 legendaryLessonIds = readIntSet(obj.optJSONArray("legendaryLessonIds")),
                 mistakeWordIds = readStringSet(obj.optJSONArray("mistakeWordIds")),
                 learnedWordIds = readStringSet(obj.optJSONArray("learnedWordIds")),
@@ -129,12 +124,9 @@ class StorageService(private val context: Context) {
                 rubies = obj.optInt("rubies", 120),
                 streakFreezes = obj.optInt("streakFreezes", 1).coerceIn(0, 2),
                 claimedStreakGoals = readIntSet(obj.optJSONArray("claimedStreakGoals")),
-                xpBoostUntilEpochMs = obj.optLong("xpBoostUntilEpochMs", 0L),
                 ownedHugoAccessories = readStringSet(obj.optJSONArray("ownedHugoAccessories")),
                 equippedHugoAccessory = obj.optString("equippedHugoAccessory", ""),
                 timeBoosterCount = obj.optInt("timeBoosterCount", 0),
-                weeklyXp = obj.optInt("weeklyXp", 0),
-                leagueTier = obj.optInt("leagueTier", 0).coerceIn(0, 4),
                 dailyQuestDate = obj.optString("dailyQuestDate", ""),
                 dailyLessonsDone = obj.optInt("dailyLessonsDone", 0),
                 dailyPerfectLessons = obj.optInt("dailyPerfectLessons", 0),

@@ -48,11 +48,14 @@ import androidx.compose.ui.window.Dialog
 import com.example.data.CurriculumData
 import com.example.i18n.DanoStrings
 import com.example.model.AppLanguage
+import com.example.model.CurrentLevel
 import com.example.model.DailyGoalOption
+import com.example.model.DailyQuestItem
 import com.example.model.HugoMood
 import com.example.model.LearningGoal
 import com.example.model.UserProgress
 import com.example.ui.components.DanishFlagBadge
+import com.example.ui.components.GlossyProgressBar
 import com.example.ui.components.HugoMascot
 import com.example.ui.components.TactileButton
 import com.example.ui.components.TactileCard
@@ -61,8 +64,10 @@ import com.example.ui.theme.DanishRedSoft
 import com.example.ui.theme.DanoBg
 import com.example.ui.theme.DanoBorder
 import com.example.ui.theme.DanoGold
+import com.example.ui.theme.DanoGoldDark
 import com.example.ui.theme.DanoGoldSoft
 import com.example.ui.theme.DanoGreen
+import com.example.ui.theme.DanoGreenDark
 import com.example.ui.theme.DanoGreenSoft
 import com.example.ui.theme.DanoSky
 import com.example.ui.theme.DanoSurface
@@ -77,7 +82,9 @@ import java.util.Calendar
 fun ProfileScreen(
     progress: UserProgress,
     language: AppLanguage,
-    onUpdatePlan: (LearningGoal, DailyGoalOption) -> Unit,
+    onUpdatePlan: (LearningGoal, CurrentLevel, DailyGoalOption) -> Unit,
+    onClaimDailyQuest: (DailyQuestItem) -> Unit,
+    onClaimMonthlyBadge: () -> Unit,
     onOpenStreakHub: () -> Unit,
     onOpenRubyShop: () -> Unit
 ) {
@@ -85,13 +92,17 @@ fun ProfileScreen(
 
     val dailyOption = DailyGoalOption.fromMinutes(progress.dailyMinutes)
     val badges = remember(progress) { CurriculumData.computeBadges(progress) }
-    val danoScore = remember(progress) { DanoViewModel.computeDanoScore(progress) }
+    val passedIds = remember(progress.completedLessonIds, progress.placedLessonIds) {
+        CurriculumData.allPassedLessonIds(progress)
+    }
     val highestLesson = CurriculumData.highestUnlockedLessonId(progress)
     val activeWorldId = CurriculumData.lessonsById[highestLesson]?.worldId ?: 1
     val accessory = CurriculumData.worldsById[activeWorldId]?.accessory
         ?: CurriculumData.worlds.first().accessory
 
-    val daysPerWorld = (45.0 / dailyOption.suggestedLessons).toInt().coerceAtLeast(7)
+    val todayKey = remember { DanoViewModel.todayDateKey() }
+    val lessonsToday = if (progress.dailyQuestDate == todayKey) progress.dailyLessonsDone else 0
+    val dailyQuests = remember(progress) { DanoViewModel.buildDailyQuests(progress) }
 
     Box(
         modifier = Modifier
@@ -141,7 +152,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Hero Card with Hugo (wearing equipped shop accessory!) + Dano Score + Daily Goal
+            // Hero Card with Hugo + Active Level Placement + Daily Lessons Progress (Zero XP!)
             TactileCard(selected = true, accentColor = DanishRed, modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
@@ -161,7 +172,7 @@ fun ProfileScreen(
                         ) {
                             DanishFlagBadge(size = 20.dp)
                             Text(
-                                text = "${DanoStrings.danoScoreLabel(language)}: ${DanoStrings.formatNumber(danoScore, language)}",
+                                text = DanoStrings.levelPlacementSummary(progress.level, language),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = DanoGold,
                                 fontWeight = FontWeight.Black
@@ -174,12 +185,12 @@ fun ProfileScreen(
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = DanoStrings.dailyGoalProgress(progress.todayXp, dailyOption.xpTarget, language),
+                            text = DanoStrings.dailyLessonsProgress(lessonsToday, dailyOption.suggestedLessons, language),
                             style = MaterialTheme.typography.bodySmall,
                             color = DanoTextSecondary,
                             fontWeight = FontWeight.Bold
                         )
-                        val fraction = (progress.todayXp.toFloat() / dailyOption.xpTarget.toFloat()).coerceIn(0f, 1f)
+                        val fraction = (lessonsToday.toFloat() / dailyOption.suggestedLessons.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -199,7 +210,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Learning Stat Tiles
+            // Learning Stat Tiles (Streak, Learned Words, Lessons, Legendary — Zero XP!)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -213,9 +224,9 @@ fun ProfileScreen(
                     modifier = Modifier.weight(1f)
                 )
                 StatTile(
-                    emoji = "⭐",
-                    value = DanoStrings.formatNumber(progress.totalXp, language),
-                    label = DanoStrings.statTotalXp(language),
+                    emoji = "📚",
+                    value = DanoStrings.formatNumber(progress.learnedWordIds.size, language),
+                    label = DanoStrings.statWords(language),
                     accent = DanishRed,
                     modifier = Modifier.weight(1f)
                 )
@@ -226,7 +237,7 @@ fun ProfileScreen(
             ) {
                 StatTile(
                     emoji = "🗺️",
-                    value = "${DanoStrings.formatNumber(progress.completedLessonIds.size, language)}/${DanoStrings.formatNumber(225, language)}",
+                    value = "${DanoStrings.formatNumber(passedIds.size, language)}/${DanoStrings.formatNumber(225, language)}",
                     label = DanoStrings.statLessons(language),
                     accent = DanoGreen,
                     modifier = Modifier.weight(1f)
@@ -240,7 +251,7 @@ fun ProfileScreen(
                 )
             }
 
-            // Clickable Weekly Streak Calendar Card -> Opens Full Streak Hub (Weekly + Monthly + Freeze)
+            // Clickable Weekly Streak Calendar Card -> Opens Full Streak Hub
             WeeklyStreakCard(
                 streakHistoryDates = progress.streakHistoryDates,
                 frozenDates = progress.frozenDates,
@@ -248,7 +259,7 @@ fun ProfileScreen(
                 onClick = onOpenStreakHub
             )
 
-            // Personalized Plan Card
+            // Personalized Plan Card (Goal + Level + Daily Lessons + Exercises per Lesson)
             TactileCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -287,9 +298,156 @@ fun ProfileScreen(
                         }
                     }
 
-                    PlanDetailLine(DanoStrings.planDailyTarget(language), DanoStrings.pointsUnit(dailyOption.xpTarget, language), DanoGold)
-                    PlanDetailLine(DanoStrings.planLessonsPerDay(language), DanoStrings.lessonsUnit(dailyOption.suggestedLessons, language), DanoGreen)
-                    PlanDetailLine(DanoStrings.planWorldEstimate(language), DanoStrings.daysUnit(daysPerWorld, language), DanoWhite)
+                    PlanDetailLine(
+                        DanoStrings.planStartPointLabel(language),
+                        DanoStrings.levelPlacementSummary(progress.level, language),
+                        DanoGold
+                    )
+                    PlanDetailLine(
+                        DanoStrings.planLessonsPerDay(language),
+                        DanoStrings.lessonsUnit(dailyOption.suggestedLessons, language),
+                        DanoGreen
+                    )
+                    PlanDetailLine(
+                        DanoStrings.planExercisesPerLesson(language),
+                        DanoStrings.exercisesUnit(dailyOption.exercisesPerLesson, language),
+                        DanoWhite
+                    )
+                }
+            }
+
+            // Daily Quests & Monthly Challenge (Rubies Only, Zero Leaderboard / Zero XP!)
+            Text(
+                text = DanoStrings.dailyQuestsTitle(language),
+                style = MaterialTheme.typography.titleLarge,
+                color = DanoWhite,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            dailyQuests.forEach { quest ->
+                val done = quest.current >= quest.target
+                val claimed = progress.claimedDailyQuestIds.contains(quest.id)
+                val ratio = (quest.current.toFloat() / quest.target.coerceAtLeast(1)).coerceIn(0f, 1f)
+
+                TactileCard(
+                    selected = done && !claimed,
+                    accentColor = if (claimed) DanoGreen else if (done) DanoGold else DanoBorder,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(text = quest.emoji, style = MaterialTheme.typography.headlineSmall)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = DanoStrings.pick(language, quest.titleFa, quest.titleDa),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = DanoWhite,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "${DanoStrings.formatNumber(quest.current, language)} / ${DanoStrings.formatNumber(quest.target, language)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DanoGold,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = "+${DanoStrings.formatNumber(quest.rubyReward, language)} 💎",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = DanishRed,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                        GlossyProgressBar(progress = ratio, height = 10.dp, modifier = Modifier.fillMaxWidth())
+                        if (done) {
+                            TactileButton(
+                                text = if (claimed) DanoStrings.claimedLabel(language) else DanoStrings.claimReward(language),
+                                enabled = !claimed,
+                                containerColor = if (claimed) DanoSurface else DanoGreen,
+                                shadowColor = if (claimed) DanoBorder else DanoGreenDark,
+                                onClick = { onClaimDailyQuest(quest) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("claim_quest_${quest.id}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Monthly Challenge Card
+            val monthlyRatio = (progress.monthlyQuestsCompleted / 20f).coerceIn(0f, 1f)
+            val monthlyReady = progress.monthlyQuestsCompleted >= 20 && !progress.monthlyBadgeClaimed
+            TactileCard(
+                selected = true,
+                accentColor = DanoViolet,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "🌌 ${DanoStrings.monthlyChallengeTitle(language)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = DanoWhite,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = DanoStrings.monthlyBadgeName(language),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = DanoViolet,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Text(
+                            text = "+${DanoStrings.formatNumber(150, language)} 💎",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = DanoGold,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    GlossyProgressBar(
+                        progress = monthlyRatio,
+                        height = 12.dp,
+                        fillBrush = Brush.horizontalGradient(listOf(DanoViolet, DanoGold)),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = DanoStrings.monthlyChallengeProgress(progress.monthlyQuestsCompleted, 20, language),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DanoTextSecondary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (monthlyReady || progress.monthlyBadgeClaimed) {
+                        TactileButton(
+                            text = if (progress.monthlyBadgeClaimed) DanoStrings.claimedLabel(language) else DanoStrings.claimReward(language),
+                            enabled = monthlyReady,
+                            containerColor = DanoGold,
+                            shadowColor = DanoGoldDark,
+                            contentColor = DanoBg,
+                            onClick = onClaimMonthlyBadge,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("claim_monthly_badge_btn")
+                        )
+                    }
                 }
             }
 
@@ -347,11 +505,12 @@ fun ProfileScreen(
         if (showEditPlanDialog) {
             EditPlanDialog(
                 currentGoal = progress.goal,
+                currentLevel = progress.level,
                 currentDaily = dailyOption,
                 language = language,
                 onDismiss = { showEditPlanDialog = false },
-                onSave = { newGoal, newDaily ->
-                    onUpdatePlan(newGoal, newDaily)
+                onSave = { newGoal, newLevel, newDaily ->
+                    onUpdatePlan(newGoal, newLevel, newDaily)
                     showEditPlanDialog = false
                 }
             )
@@ -519,12 +678,14 @@ private fun PlanDetailLine(label: String, value: String, color: Color) {
 @Composable
 private fun EditPlanDialog(
     currentGoal: LearningGoal,
+    currentLevel: CurrentLevel,
     currentDaily: DailyGoalOption,
     language: AppLanguage,
     onDismiss: () -> Unit,
-    onSave: (LearningGoal, DailyGoalOption) -> Unit
+    onSave: (LearningGoal, CurrentLevel, DailyGoalOption) -> Unit
 ) {
     var goal by remember { mutableStateOf(currentGoal) }
+    var level by remember { mutableStateOf(currentLevel) }
     var daily by remember { mutableStateOf(currentDaily) }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -553,6 +714,37 @@ private fun EditPlanDialog(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Text(
+                        text = DanoStrings.qLevelTitle(language),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DanoGold
+                    )
+                    CurrentLevel.entries.forEach { lvl ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (lvl == level) DanishRedSoft else DanoBg)
+                                .border(1.dp, if (lvl == level) DanishRed else DanoBorder, RoundedCornerShape(12.dp))
+                                .clickable { level = lvl }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = DanoStrings.levelLabel(lvl, language),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = DanoWhite,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = DanoStrings.levelPlacementSummary(lvl, language),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (lvl == level) DanoGold else DanoTextSecondary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = DanoStrings.qGoalTitle(language),
                         style = MaterialTheme.typography.labelLarge,
@@ -592,7 +784,8 @@ private fun EditPlanDialog(
                                 .border(1.dp, if (opt == daily) DanoGreen else DanoBorder, RoundedCornerShape(12.dp))
                                 .clickable { daily = opt }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = DanoStrings.dailyOptionTitle(opt, language),
@@ -600,7 +793,7 @@ private fun EditPlanDialog(
                                 color = DanoWhite
                             )
                             Text(
-                                text = DanoStrings.pointsUnit(opt.xpTarget, language),
+                                text = DanoStrings.exercisesUnit(opt.exercisesPerLesson, language),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = DanoGold,
                                 fontWeight = FontWeight.Bold
@@ -611,7 +804,7 @@ private fun EditPlanDialog(
 
                 TactileButton(
                     text = DanoStrings.continueLabel(language),
-                    onClick = { onSave(goal, daily) },
+                    onClick = { onSave(goal, level, daily) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
